@@ -157,7 +157,7 @@ CONSTRUCT {
     dct:license <LICENSE_URL_PLACEHOLDER> ;
     dct:spatial rpm-rti:site-rupe-magna ;
     dct:hasPart ?ocollURI ;
-    dcat:distribution ?distJpgURI, ?distRawURI ;
+    dcat:distribution ?distJpgURI, ?distRawURI, ?distDownloadURI ;
     dcat:inSeries ?seriesURI ;
     dct:identifier ?sessionID ;
     dct:issued ?issued ;
@@ -192,6 +192,19 @@ CONSTRUCT {
     dct:license <LICENSE_URL_PLACEHOLDER> ;
     prov:wasGeneratedBy ?surveyURI ;
     dct:title ?labelDistRaw .
+
+  ### Distribution download — the published archive of the session (e.g. a
+  ### Zenodo zip). Only when dataset-config.csv gives a downloadURL. ###
+  ?distDownloadURI
+    a owl:NamedIndividual, dcat:Distribution ;
+    dcat:downloadURL ?downloadURL ;
+    dcat:accessURL ?landingPage ;
+    dcat:mediaType ?downloadMediaTypeIRI ;
+    dct:format ?downloadMediaType ;
+    schema:numberOfItems 1 ;
+    dct:issued ?issued ;
+    dct:license <LICENSE_URL_PLACEHOLDER> ;
+    dct:title ?labelDistDownload .
 }
 
 # ════════════════════════════════════════════════════════════════════════
@@ -204,7 +217,8 @@ WHERE {
   # Required columns: sessionID, figureID, sector, figureName, startDate,
   # endDate (acquisition days, YYYY-MM-DD).
   # Optional columns (empty cell → no triple): issued (publication date),
-  # landingPage (e.g. a DOI), isReferencedBy (a publication about the data).
+  # landingPage (e.g. a DOI), isReferencedBy (a publication about the data),
+  # downloadURL + downloadMediaType (the published archive, e.g. a zip).
   ##########################################################################
   SERVICE <x-sparql-anything:location=CSV_LOCATION_PLACEHOLDER,csv.headers=true> {
     ?csvRoot a fx:root ;
@@ -219,6 +233,8 @@ WHERE {
     OPTIONAL { ?csvRow xyz:issued         ?issuedStr }
     OPTIONAL { ?csvRow xyz:landingPage    ?landingPageStr }
     OPTIONAL { ?csvRow xyz:isReferencedBy ?isReferencedByStr }
+    OPTIONAL { ?csvRow xyz:downloadURL    ?downloadURLStr }
+    OPTIONAL { ?csvRow xyz:downloadMediaType ?downloadMediaTypeStr }
   }
 
   BIND(xsd:date(?startDateStr) AS ?startDate)
@@ -229,6 +245,12 @@ WHERE {
        IRI(?landingPageStr), ?_undef) AS ?landingPage)
   BIND(IF(STRLEN(COALESCE(?isReferencedByStr, "")) > 0,
        IRI(?isReferencedByStr), ?_undef) AS ?isReferencedBy)
+  BIND(IF(STRLEN(COALESCE(?downloadURLStr, "")) > 0,
+       IRI(?downloadURLStr), ?_undef) AS ?downloadURL)
+  BIND(IF(STRLEN(COALESCE(?downloadMediaTypeStr, "")) > 0,
+       ?downloadMediaTypeStr, ?_undef) AS ?downloadMediaType)
+  BIND(IRI(CONCAT("https://www.iana.org/assignments/media-types/",
+       ?downloadMediaType)) AS ?downloadMediaTypeIRI)
 
   ##########################################################################
   # Camera settings — one representative EXIF record per session.
@@ -338,6 +360,9 @@ WHERE {
   BIND(IF(?isExport,
        IRI(CONCAT("https://w3id.org/rupemagna-rti/ontology#dist-",
        ?sessionID, "-raw")), ?_undef) AS ?distRawURI)
+  BIND(IF(BOUND(?downloadURL),
+       IRI(CONCAT("https://w3id.org/rupemagna-rti/ontology#dist-",
+       ?sessionID, "-download")), ?_undef) AS ?distDownloadURI)
   BIND(IRI(CONCAT("https://w3id.org/rupemagna-rti/ontology#fig-",
        ?figureID)) AS ?figURI)
   BIND(IRI(CONCAT("https://w3id.org/rupemagna-rti/ontology#series-",
@@ -364,6 +389,8 @@ WHERE {
        "en") AS ?labelDistJpg)
   BIND(STRLANG(CONCAT(?sessionID, " RAW Files — ", ?itemCountStr, " images"),
        "en") AS ?labelDistRaw)
+  BIND(STRLANG(CONCAT(?sessionID, " Download — ", ?downloadMediaType),
+       "en") AS ?labelDistDownload)
   BIND(IF(?isExport,
        CONCAT(?itemCountStr, " JPG and ", ?itemCountStr, " RAF images"),
        CONCAT(?itemCountStr, " JPG images")) AS ?itemsDesc)

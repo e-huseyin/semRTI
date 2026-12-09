@@ -37,8 +37,11 @@ Reference issues, pull requests, or commits (e.g. `#12`) to help trace the reaso
   per session) and referenced by the thesis
   [10.5281/zenodo.21300400](https://doi.org/10.5281/zenodo.21300400).
 - `construct-dataset.sparql`: each dataset gets `dcat:landingPage` and `dct:isReferencedBy` from
-  the CSV. `downloadURL` and `downloadMediaType` are not mapped yet: a zip distribution needs the
-  `dcat:Distribution` and `dcat:Dataset` shapes to accept it (planned for iter12).
+  the CSV, and a third distribution `dist-{sessionID}-download` for the published archive
+  (`dcat:downloadURL`, `dcat:accessURL` = landing page, `dcat:mediaType` + `dct:format` from
+  `downloadMediaType`, `dct:issued`, `dct:license`, `schema:numberOfItems 1`). Note: the iter11
+  shapes do not accept it yet (`dcat:Distribution` allows only JPEG, RAF or "RTI (WEB)";
+  `dcat:Dataset` allows at most 3 distributions).
 
 ### Changed
 
