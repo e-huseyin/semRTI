@@ -201,7 +201,6 @@ CONSTRUCT {
     dcat:accessURL ?landingPage ;
     dcat:mediaType ?downloadMediaTypeIRI ;
     dct:format ?downloadMediaType ;
-    schema:numberOfItems 1 ;
     dct:issued ?issued ;
     dct:license <LICENSE_URL_PLACEHOLDER> ;
     dct:title ?labelDistDownload .

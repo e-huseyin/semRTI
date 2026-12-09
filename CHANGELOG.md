@@ -39,7 +39,7 @@ Reference issues, pull requests, or commits (e.g. `#12`) to help trace the reaso
 - `construct-dataset.sparql`: each dataset gets `dcat:landingPage` and `dct:isReferencedBy` from
   the CSV, and a third distribution `dist-{sessionID}-download` for the published archive
   (`dcat:downloadURL`, `dcat:accessURL` = landing page, `dcat:mediaType` + `dct:format` from
-  `downloadMediaType`, `dct:issued`, `dct:license`, `schema:numberOfItems 1`). Note: the iter11
+  `downloadMediaType`, `dct:issued`, `dct:license`). Note: the iter11
   shapes do not accept it yet (`dcat:Distribution` allows only JPEG, RAF or "RTI (WEB)";
   `dcat:Dataset` allows at most 3 distributions).
 
