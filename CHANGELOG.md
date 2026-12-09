@@ -31,6 +31,27 @@ Reference issues, pull requests, or commits (e.g. `#12`) to help trace the reaso
   `MAINTAINERS.md`, `docs/governance.md`, `docs/release-process.md`, `docs/ethics/`), adopted from
   [`infinity-project/infinity-template`](https://codeberg.org/infinity-project/infinity-template).
 
+### Changed
+
+- `01-pipeline/dataset-config.csv`: `startDate` and `endDate` now hold each session's acquisition
+  day (2025-09-04, 05 or 06) instead of the campaign range 2025-09-05 → 2025-09-09. The 24
+  published sessions were checked against EXIF `CreateDate`; the 16 rejected ones come from the
+  field notes. Not yet read by `construct-dataset.sparql`, which still uses its internal `VALUES`
+  table (3DARCHEO report P4, in progress).
+- `04-logs/datasets-observation.csv`: new `Acquisition Date` column with the same dates.
+
+### Fixed
+
+- Per-frame IRIs now include the session ID (`construct-photos.sparql`): observation, JPEG and RAF
+  photo, measurement collections and file-size, width and height measurements, e.g.
+  `obs-RTI-35-DSCF6253` instead of `obs-DSCF6253`. Camera file names are not unique across the
+  published datasets: DSCF5385–DSCF5393 are the same frames in RTI-21 and RTI-22, while DSCF5957
+  (RTI-09, RTI-10), DSCF6156 (RTI-34, RTI-38) and DSCF6253 (RTI-17, RTI-35) are different frames
+  with the same name. The KG merged them, so 1,149 files became 1,137 observations. Every file of
+  every dataset is now its own resource (1,149). Measurement labels also name the session; file
+  names (`acd:digitalFileName`) are unchanged and match the published Zenodo dataset
+  (3DARCHEO report P1).
+
 ## [1.0.1] - 2026-06-26
 
 The RelightLab plugin no longer emits RDF. It now writes an ontology-neutral provenance JSON, and

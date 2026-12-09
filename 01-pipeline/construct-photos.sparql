@@ -215,31 +215,35 @@ WHERE {
   # Construct URIs
   # Raw-companion URIs are UNDEF when ?isExport is false (jpg-only session),
   # so CONSTRUCT silently omits those triples.
+  # Per-frame URIs carry the session ID: the camera file name (DSCFxxxx) is
+  # not unique across sessions (P1). Each file of each published dataset is
+  # its own resource, e.g. obs-RTI-17-DSCF6253 vs obs-RTI-35-DSCF6253.
   ##########################################################################
+  BIND(CONCAT(?sessionID, "-", ?basename) AS ?frameID)
   BIND(IRI(CONCAT("https://w3id.org/rupemagna-rti/ontology#obs-",
-       ?basename)) AS ?obsURI)
+       ?frameID)) AS ?obsURI)
   BIND(IRI(CONCAT("https://w3id.org/rupemagna-rti/ontology#photo-",
-       ?basename, "-jpg")) AS ?photoJpgURI)
+       ?frameID, "-jpg")) AS ?photoJpgURI)
   BIND(IF(?isExport,
        IRI(CONCAT("https://w3id.org/rupemagna-rti/ontology#photo-",
-       ?basename, "-raw")), ?_undef) AS ?photoRawURI)
+       ?frameID, "-raw")), ?_undef) AS ?photoRawURI)
   BIND(IRI(CONCAT("https://w3id.org/rupemagna-rti/ontology#mcoll-",
-       ?basename, "-jpg")) AS ?mcollJpgURI)
+       ?frameID, "-jpg")) AS ?mcollJpgURI)
   BIND(IF(?isExport,
        IRI(CONCAT("https://w3id.org/rupemagna-rti/ontology#mcoll-",
-       ?basename, "-raw")), ?_undef) AS ?mcollRawURI)
+       ?frameID, "-raw")), ?_undef) AS ?mcollRawURI)
   BIND(IRI(CONCAT("https://w3id.org/rupemagna-rti/ontology#meas-",
-       ?basename, "-jpg-filesize")) AS ?measFilesizeURI)
+       ?frameID, "-jpg-filesize")) AS ?measFilesizeURI)
   BIND(IRI(CONCAT("https://w3id.org/rupemagna-rti/ontology#meas-",
-       ?basename, "-jpg-width")) AS ?measWidthJpgURI)
+       ?frameID, "-jpg-width")) AS ?measWidthJpgURI)
   BIND(IRI(CONCAT("https://w3id.org/rupemagna-rti/ontology#meas-",
-       ?basename, "-jpg-height")) AS ?measHeightJpgURI)
+       ?frameID, "-jpg-height")) AS ?measHeightJpgURI)
   BIND(IF(?isExport,
        IRI(CONCAT("https://w3id.org/rupemagna-rti/ontology#meas-",
-       ?basename, "-raw-width")), ?_undef) AS ?measWidthRawURI)
+       ?frameID, "-raw-width")), ?_undef) AS ?measWidthRawURI)
   BIND(IF(?isExport,
        IRI(CONCAT("https://w3id.org/rupemagna-rti/ontology#meas-",
-       ?basename, "-raw-height")), ?_undef) AS ?measHeightRawURI)
+       ?frameID, "-raw-height")), ?_undef) AS ?measHeightRawURI)
   BIND(IRI(CONCAT("https://w3id.org/rupemagna-rti/ontology#ocoll-",
        ?sessionID)) AS ?ocollURI)
   BIND(IRI(CONCAT("https://w3id.org/rupemagna-rti/ontology#fig-",
@@ -272,16 +276,16 @@ WHERE {
   BIND(STRLANG(CONCAT(
        "Rupe Magna - [", ?figureID, "] - [", ?sessionID, "]"),
        "en") AS ?caption)
-  BIND(STRLANG(CONCAT("File size — ", ?fileName),
+  BIND(STRLANG(CONCAT("File size — ", ?fileName, ", ", ?sessionID),
        "en") AS ?labelFilesize)
-  BIND(STRLANG(CONCAT("Image width — ", ?fileName),
+  BIND(STRLANG(CONCAT("Image width — ", ?fileName, ", ", ?sessionID),
        "en") AS ?labelWidthJpg)
-  BIND(STRLANG(CONCAT("Image height — ", ?fileName),
+  BIND(STRLANG(CONCAT("Image height — ", ?fileName, ", ", ?sessionID),
        "en") AS ?labelHeightJpg)
   BIND(IF(?isExport,
-       STRLANG(CONCAT("Image width — ", ?basename, ".RAF"), "en"),
+       STRLANG(CONCAT("Image width — ", ?basename, ".RAF, ", ?sessionID), "en"),
        ?_undef) AS ?labelWidthRaw)
   BIND(IF(?isExport,
-       STRLANG(CONCAT("Image height — ", ?basename, ".RAF"), "en"),
+       STRLANG(CONCAT("Image height — ", ?basename, ".RAF, ", ?sessionID), "en"),
        ?_undef) AS ?labelHeightRaw)
 }
