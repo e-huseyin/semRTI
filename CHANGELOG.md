@@ -30,18 +30,32 @@ Reference issues, pull requests, or commits (e.g. `#12`) to help trace the reaso
   `CITATION.cff`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `SUPPORT.md`,
   `MAINTAINERS.md`, `docs/governance.md`, `docs/release-process.md`, `docs/ethics/`), adopted from
   [`infinity-project/infinity-template`](https://codeberg.org/infinity-project/infinity-template).
+- `01-pipeline/dataset-config.csv`: optional publication columns `issued`, `landingPage`,
+  `isReferencedBy`, `downloadURL`, `downloadMediaType`; an empty cell produces no triple. Filled
+  for the 24 sessions published on Zenodo (record
+  [10.5281/zenodo.21300390](https://doi.org/10.5281/zenodo.21300390), issued 2026-07-26, one zip
+  per session) and referenced by the thesis
+  [10.5281/zenodo.21300400](https://doi.org/10.5281/zenodo.21300400).
+- `construct-dataset.sparql`: each dataset gets `dcat:landingPage` and `dct:isReferencedBy` from
+  the CSV. `downloadURL` and `downloadMediaType` are not mapped yet: a zip distribution needs the
+  `dcat:Distribution` and `dcat:Dataset` shapes to accept it (planned for iter12).
 
 ### Changed
 
+- `construct-dataset.sparql` reads session metadata from `dataset-config.csv` (through
+  `CSV_LOCATION_PLACEHOLDER`, already passed by `semRTI.py` but never read) instead of an embedded
+  `VALUES` table. The mapping now holds only rules; project data lives in the CSV.
 - `01-pipeline/dataset-config.csv`: `startDate` and `endDate` now hold each session's acquisition
   day (2025-09-04, 05 or 06) instead of the campaign range 2025-09-05 → 2025-09-09. The 24
   published sessions were checked against EXIF `CreateDate`; the 16 rejected ones come from the
-  field notes. Not yet read by `construct-dataset.sparql`, which still uses its internal `VALUES`
-  table (3DARCHEO report P4, in progress).
+  field notes.
 - `04-logs/datasets-observation.csv`: new `Acquisition Date` column with the same dates.
 
 ### Fixed
 
+- Session dates in the KG (3DARCHEO report P4): each survey's `tiapit:TimeInterval` now spans its
+  real acquisition day, and `dct:issued` holds the publication date (`issued` column) instead of
+  the acquisition start, as `dct:issued` means formal issuance.
 - Per-frame IRIs now include the session ID (`construct-photos.sparql`): observation, JPEG and RAF
   photo, measurement collections and file-size, width and height measurements, e.g.
   `obs-RTI-35-DSCF6253` instead of `obs-DSCF6253`. Camera file names are not unique across the

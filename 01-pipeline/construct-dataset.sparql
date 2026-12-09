@@ -6,7 +6,7 @@
 # ║ SECTION MAP                                                            ║
 # ║   1 · Prefixes                                                         ║
 # ║   2 · CONSTRUCT — output graph shape                                   ║
-# ║   3 · WHERE — VALUES table · EXIF · item counts · URIs · labels        ║
+# ║   3 · WHERE — session CSV · EXIF · item counts · URIs · labels         ║
 # ╚════════════════════════════════════════════════════════════════════════╝
 #
 # ODP: Project -> hasSurvey -> Survey -> (isSurveyOn figure+site ·
@@ -20,6 +20,9 @@
 # (rpm-rti:RTISurvey / rpm-rti:RawCaptureSet) so the acquisition stage of the
 # provenance chain is asserted here, where the session-static data already is.
 # INPUT: EXIF_LOCATION_PLACEHOLDER · CSV_LOCATION_PLACEHOLDER (semRTI.py).
+# All session data (figure, sector, name, acquisition and publication dates,
+# landing page, related publication) comes from dataset-config.csv: this file
+# holds only the mapping rules, no project data.
 
 # ════════════════════════════════════════════════════════════════════════
 # 1 · PREFIXES
@@ -157,7 +160,9 @@ CONSTRUCT {
     dcat:distribution ?distJpgURI, ?distRawURI ;
     dcat:inSeries ?seriesURI ;
     dct:identifier ?sessionID ;
-    dct:issued ?startDate ;
+    dct:issued ?issued ;
+    dcat:landingPage ?landingPage ;
+    dct:isReferencedBy ?isReferencedBy ;
     dct:description ?dataDesc ;
     dct:title ?labelData ;
     prov:wasGeneratedBy ?surveyURI .
@@ -195,54 +200,35 @@ CONSTRUCT {
 WHERE {
 
   ##########################################################################
-  # Session metadata — embedded VALUES table
-  # Columns: sessionID, figureID, sector, figureName, startDate, endDate
+  # Session metadata — read from dataset-config.csv (one row per session).
+  # Required columns: sessionID, figureID, sector, figureName, startDate,
+  # endDate (acquisition days, YYYY-MM-DD).
+  # Optional columns (empty cell → no triple): issued (publication date),
+  # landingPage (e.g. a DOI), isReferencedBy (a publication about the data).
   ##########################################################################
-  VALUES (?sessionID ?figureID ?sector ?figureName ?startDateStr ?endDateStr) {
-    ("RTI-01" "F01" "AA" "The Praying Figure with Spiral"    "2025-09-05" "2025-09-09")
-    ("RTI-02" "F01" "AA" "The Praying Figure with Spiral"    "2025-09-05" "2025-09-09")
-    ("RTI-03" "F01" "AA" "The Praying Figure with Spiral"    "2025-09-05" "2025-09-09")
-    ("RTI-04" "F01" "AA" "The Praying Figure with Spiral"    "2025-09-05" "2025-09-09")
-    ("RTI-05" "F01" "AA" "The Praying Figure with Spiral"    "2025-09-05" "2025-09-09")
-    ("RTI-06" "F01" "AA" "The Praying Figure with Spiral"    "2025-09-05" "2025-09-09")
-    ("RTI-07" "F01" "AA" "The Praying Figure with Spiral"    "2025-09-05" "2025-09-09")
-    ("RTI-08" "F01" "AA" "The Praying Figure with Spiral"    "2025-09-05" "2025-09-09")
-    ("RTI-09" "F01" "AA" "The Praying Figure with Spiral"    "2025-09-05" "2025-09-09")
-    ("RTI-10" "F01" "AA" "The Praying Figure with Spiral"    "2025-09-05" "2025-09-09")
-    ("RTI-11" "F02" "B"  "The Praying Woman Figure"          "2025-09-05" "2025-09-09")
-    ("RTI-12" "F02" "B"  "The Praying Woman Figure"          "2025-09-05" "2025-09-09")
-    ("RTI-13" "F03" "F"  "The Spiral Figure"                 "2025-09-05" "2025-09-09")
-    ("RTI-14" "F03" "F"  "The Spiral Figure"                 "2025-09-05" "2025-09-09")
-    ("RTI-15" "F03" "F"  "The Spiral Figure"                 "2025-09-05" "2025-09-09")
-    ("RTI-16" "F03" "F"  "The Spiral Figure"                 "2025-09-05" "2025-09-09")
-    ("RTI-17" "F03" "F"  "The Spiral Figure"                 "2025-09-05" "2025-09-09")
-    ("RTI-18" "F03" "F"  "The Spiral Figure"                 "2025-09-05" "2025-09-09")
-    ("RTI-19" "F04" "L"  "The Warrior Figure with Shield"    "2025-09-05" "2025-09-09")
-    ("RTI-20" "F04" "L"  "The Warrior Figure with Shield"    "2025-09-05" "2025-09-09")
-    ("RTI-21" "F04" "L"  "The Warrior Figure with Shield"    "2025-09-05" "2025-09-09")
-    ("RTI-22" "F04" "L"  "The Warrior Figure with Shield"    "2025-09-05" "2025-09-09")
-    ("RTI-23" "F04" "L"  "The Warrior Figure with Shield"    "2025-09-05" "2025-09-09")
-    ("RTI-24" "F05" "L"  "The Second Warrior Figure"         "2025-09-05" "2025-09-09")
-    ("RTI-25" "F06" "L"  "The Wild Boar Figure"              "2025-09-05" "2025-09-09")
-    ("RTI-26" "F06" "L"  "The Wild Boar Figure"              "2025-09-05" "2025-09-09")
-    ("RTI-27" "F07" "Q"  "The Goat Figure with a Beard"      "2025-09-05" "2025-09-09")
-    ("RTI-28" "F07" "Q"  "The Goat Figure with a Beard"      "2025-09-05" "2025-09-09")
-    ("RTI-29" "F08" "Q"  "The Second Goat Figure"            "2025-09-05" "2025-09-09")
-    ("RTI-30" "F08" "Q"  "The Second Goat Figure"            "2025-09-05" "2025-09-09")
-    ("RTI-31" "F08" "Q"  "The Second Goat Figure"            "2025-09-05" "2025-09-09")
-    ("RTI-32" "F08" "Q"  "The Second Goat Figure"            "2025-09-05" "2025-09-09")
-    ("RTI-33" "F08" "Q"  "The Second Goat Figure"            "2025-09-05" "2025-09-09")
-    ("RTI-34" "F09" "Q"  "The Map-like Figure"               "2025-09-05" "2025-09-09")
-    ("RTI-35" "F09" "Q"  "The Map-like Figure"               "2025-09-05" "2025-09-09")
-    ("RTI-36" "F10" "S"  "The Knight Figure"                 "2025-09-05" "2025-09-09")
-    ("RTI-37" "F10" "S"  "The Knight Figure"                 "2025-09-05" "2025-09-09")
-    ("RTI-38" "F10" "S"  "The Knight Figure"                 "2025-09-05" "2025-09-09")
-    ("RTI-39" "F11" "S"  "The Figure with a Square"          "2025-09-05" "2025-09-09")
-    ("RTI-40" "F11" "S"  "The Figure with a Square"          "2025-09-05" "2025-09-09")
+  SERVICE <x-sparql-anything:location=CSV_LOCATION_PLACEHOLDER,csv.headers=true> {
+    ?csvRoot a fx:root ;
+             ?csvIdx ?csvRow .
+    ?csvRow
+      xyz:sessionID  ?sessionID ;
+      xyz:figureID   ?figureID ;
+      xyz:sector     ?sector ;
+      xyz:figureName ?figureName ;
+      xyz:startDate  ?startDateStr ;
+      xyz:endDate    ?endDateStr .
+    OPTIONAL { ?csvRow xyz:issued         ?issuedStr }
+    OPTIONAL { ?csvRow xyz:landingPage    ?landingPageStr }
+    OPTIONAL { ?csvRow xyz:isReferencedBy ?isReferencedByStr }
   }
 
   BIND(xsd:date(?startDateStr) AS ?startDate)
   BIND(xsd:date(?endDateStr)   AS ?endDate)
+  BIND(IF(STRLEN(COALESCE(?issuedStr, "")) > 0,
+       xsd:date(?issuedStr), ?_undef) AS ?issued)
+  BIND(IF(STRLEN(COALESCE(?landingPageStr, "")) > 0,
+       IRI(?landingPageStr), ?_undef) AS ?landingPage)
+  BIND(IF(STRLEN(COALESCE(?isReferencedByStr, "")) > 0,
+       IRI(?isReferencedByStr), ?_undef) AS ?isReferencedBy)
 
   ##########################################################################
   # Camera settings — one representative EXIF record per session.
