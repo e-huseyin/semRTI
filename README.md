@@ -15,19 +15,10 @@ per-frame observations, processing provenance and authorship — in one
 machine-readable file.
 
 The reference dataset is the **Rupe Magna** petroglyph survey (Grosio, Lombardy,
-Italy, September 2025): [**40 RTI acquisition sessions across 11 rock art figures
-(F01–F11)**](https://github.com/e-huseyin/rupemagnaviewer).
-
-> **Version 1.0.1 — what changed.** The RelightLab plugin no longer emits RDF.
-> It now writes an **ontology-neutral provenance JSON**, and all ontology logic
-> lives in a Python **KG Builder**. The result: the ontology can change with
-> **no C++ recompile**, project metadata has a **single source of truth**
-> (`enrich-metadata.json`), and the graph is assembled in memory into **one
-> final `.ttl`** — no concatenated, multi-header intermediate files. See
-> [Version.1.0.1-Report.md](Version.1.0.1-Report.md) for the full migration report.
-
-> This repository follows the [Technical Rulebook for INFINITY Developers](docs/) v1.0. Run
-> `scripts/validate.sh` to check compliance.
+Italy, September 2025): 40 RTI acquisition sessions across 11 rock art figures
+(F01–F11). The 24 selected sessions are published on Zenodo:
+[10.5281/zenodo.21300390](https://doi.org/10.5281/zenodo.21300390). An interactive
+viewer is available at [rupemagnaviewer](https://github.com/e-huseyin/rupemagnaviewer).
 
 ## Status
 
@@ -50,38 +41,57 @@ facts that exist only in RelightLab's memory at export time (the RTI parameters,
 the job record). Everything ontological — CHS-ODP mappings, coordinates, survey
 modelling, provenance — is handled afterwards by the **Python KG Builder**.
 
-```
-RAW → Darktable → JPG (+ EXIF) → RelightLab (+ RDF plugin)
-                                       │
-                                       ▼
-                  per dataset:  info.json  +  F01RTI08-ptm.json
-                                       │
-                                       ▼
-                              KG Builder (Python)
-              + JPG EXIF · enrich-metadata.json · shared.ttl
-              · construct-{dataset,photos,rti}.sparql
-                                       │
-                                       ▼
-                   Single final Knowledge Graph (.ttl)
+```mermaid
+flowchart TD
+    A[RAW photos] --> B[Darktable] --> C[JPG + EXIF]
+    C --> D[RelightLab + RDF plugin]
+    D --> E[per session: info.json + *-ptm.json]
+    C --> F[exiftool → EXIF JSON]
+    F --> H[KG Builder · Python + SPARQL Anything]
+    E --> H
+    G[dataset-config.csv · enrich-metadata.json · shared.ttl] --> H
+    H --> I[optional OWL-RL reasoning with the ontology]
+    I --> J[one knowledge graph .ttl per run]
 ```
 
 | Layer | Language | Job | When |
 |---|---|---|---|
 | RDF plugin | C++ | Write RelightLab's in-memory job record to disk as JSON | During RTI processing |
-| KG Builder | Python | Read the JSON files + ontology → build the graph | Afterwards |
+| KG Builder | Python | Read the EXIF JSON, the CSV, the provenance JSON and `shared.ttl` → build the graph through the `construct-*.sparql` templates; optionally reason with the ontology | Afterwards |
 
 ---
 
 ## Requirements
 
-| Tool | Version | Install |
-|---|---|---|
-| Python | 3.10+ | `brew install python3` |
-| Rich | 13.x+ | `pip3 install rich` |
-| rdflib | 6.x+ | `pip3 install rdflib` |
-| Java | 11+ | `brew install openjdk` |
-| exiftool | any | `brew install exiftool` |
-| SPARQL Anything | 1.x | [Download JAR](https://github.com/SPARQL-Anything/sparql.anything/releases/tag/v1.1.0) → place in `01-pipeline/` as `sparql-anything.jar` |
+semRTI runs on macOS with [Homebrew](https://brew.sh). Install everything with two commands:
+
+```bash
+brew install python exiftool temurin
+```
+
+```bash
+python3 -m pip install --user --break-system-packages rich rdflib owlrl
+```
+
+Then download the command-line JAR of SPARQL Anything from its
+[releases page](https://github.com/SPARQL-Anything/sparql.anything/releases) (e.g.
+`sparql-anything-v1.3.0.jar`, not the `-server-` one) and put it in `01-pipeline/`. Any name
+starting with `sparql-anything` works, so a new release needs no renaming; if there are several,
+semRTI uses the highest version.
+
+| Tool | Version | Installed by | Used for |
+|---|---|---|---|
+| Python | 3.10+ | `brew install python` | running semRTI |
+| exiftool | any | `brew install exiftool` | reading the photos' EXIF metadata |
+| Java (Eclipse Temurin) | 21+ | `brew install temurin` | running SPARQL Anything |
+| Rich | 13.x+ | `pip install` line | the terminal menu |
+| rdflib | 6.x+ | `pip install` line | merging and writing the graph |
+| owlrl | any | `pip install` line | the optional OWL-RL reasoning step |
+| SPARQL Anything | 1.x | download (see above) | mapping the EXIF JSON, the CSV and the provenance JSON to RDF |
+
+> `--user` puts the Python libraries in your user folder; `--break-system-packages` lets pip
+> install them for Homebrew's Python, which otherwise refuses with
+> "externally-managed-environment".
 
 > **Platform:** developed and tested on **macOS**. Linux should work with minor
 > path adjustments. Windows is not supported. The *RDF Plugin Install* step
@@ -107,10 +117,12 @@ semRTI/
 ├── 01-pipeline/                ← scripts, ontology, templates, plugin
 ├── 02-datasets/                ← place RTI datasets here
 │   └── <Site>/<Figure>/<Session>/
-│       ├── jpg-export/         ← source images (stamped + read for EXIF)
+│       ├── jpg-export/         ← JPEGs developed from RAW (stamped + read for EXIF)
+│       ├── jpg/                ← or: camera JPEGs, for sessions without RAW
 │       └── ptm/                ← RelightLab output (info.json + *-ptm.json)
 ├── 03-outputs/
-│   └── knowledge-graph/        ← final *.ttl + *-exif.json
+│   └── knowledge-graph/        ← one folder per run
+│       └── <date_time_Site>/   ← final *.ttl + *-exif.json (same name as the run's log)
 └── 04-logs/
     ├── jpg-metadata/
     ├── knowledge-graph/
@@ -118,8 +130,11 @@ semRTI/
 ```
 
 Organise datasets as `<Site>/<Figure>/<Session>/`. After processing an RTI in
-RelightLab, each session folder holds RelightLab's `info.json` and the plugin's
-`F01RTI08-ptm.json` provenance sidecar.
+RelightLab, each session's `ptm/` folder holds RelightLab's `info.json` and the plugin's
+`F01RTI08-ptm.json` provenance sidecar: *Generate KG* uses a session only when both are there.
+On first launch semRTI also creates an empty example session,
+`02-datasets/Site Name/Object-01/RTI-01/` with `raw/`, `jpg/` and `jpg-export/`, to show the
+expected layout.
 
 ---
 
@@ -167,85 +182,100 @@ ignored. Fill this in **before** running the menu.
 ### What *Generate KG* does
 
 1. **EXIF export** — `exiftool` writes per-image technical metadata to JSON.
-2. **Dataset + photo triples** — `construct-dataset.sparql` and
-   `construct-photos.sparql` run through SPARQL Anything to build the survey,
-   dataset, photo and observation triples.
-3. **RTI provenance** — `construct-rti.sparql` maps each `info.json` +
-   `*-ptm.json` pair into RTI processing-provenance triples.
-4. **Merge** — everything is merged in memory (rdflib) with the static
-   `shared.ttl` and the injected `enrich-metadata.json` values, then serialised
-   **once** to `03-outputs/knowledge-graph/<site>-knowledge-graph.ttl`.
+2. **Dataset + photo triples** — `construct-dataset.sparql` reads the EXIF JSON and
+   `dataset-config.csv` (figure, sector, acquisition dates and, when filled, publication data
+   of each session) and builds the survey, equipment configuration, dataset and distribution
+   triples; `construct-photos.sparql` builds one observation per frame with its JPEG and RAF
+   photos and their measurements.
+3. **RTI provenance** — for each session, `construct-rti.sparql` maps `info.json` +
+   `*-ptm.json` into the RTI distribution and its processing parameters, and
+   `construct-provenance.sparql` adds the processing chain: RAW development in Darktable →
+   developed JPEG set → RTI fitting in RelightLab → RTI model.
+4. **Merge** — everything is merged in memory (rdflib) with the static `shared.ttl` and the
+   injected `enrich-metadata.json` values.
+5. **Reasoning (optional)** — if you answer yes and `owlrl` is installed, an OWL-RL closure over
+   `rupemagna-rti-ontology.ttl` adds the inferred classes and properties (e.g.
+   `chs:CulturalProperty`, `crm:P2_has_type`); the ontology itself is not copied into the
+   output.
+
+The graph is then written **once** to `03-outputs/knowledge-graph/<run>/<site>-knowledge-graph.ttl`.
+`<run>` is the name of the run's log file in `04-logs/knowledge-graph/`
+(e.g. `2026-12-20_18-50-49_Rupe_Magna`), so every run keeps its own output.
 
 ---
 
 ## The knowledge graph
 
-semRTI builds an ABox that instantiates the **CHS-ODP** survey pattern and reuses
-**ArCo** for the cultural property and for denotative/context descriptions. The
-schema (TBox) is **not** embedded in the data — it lives in
-`rupemagna-rti-ontology.owl` (an application profile) plus the external
-ontologies it imports, so the data file stays pure ABox.
+semRTI builds an ABox that instantiates the **CHS-ODP** survey pattern, reuses **ArCo** for the
+cultural property and for denotative/context descriptions, and **CIDOC CRM / CRMdig / CRMsci**
+for the activities and the processing chain. The schema (TBox) is **not** embedded in the data —
+it lives in `rupemagna-rti-ontology.ttl` (see below).
 
 ### How the graph is assembled
 
 | Layer | Source | Builds |
 |---|---|---|
-| **Static base** | `shared.ttl` | Project, site, agent, two equipment items, 14 measurement types, 6 units; the 11 figures + their dataset series; the RTI method. |
-| **Dataset triples** | `construct-dataset.sparql` | Per session: Survey, AgentRole, EquipmentConfiguration (+ camera settings), ObservationCollection, Dataset, JPG/RAW Distributions. |
-| **Photo triples** | `construct-photos.sparql` | Per frame: an Observation and its JPEG (and RAF) `PhotographicDocumentation` result, with file-size / width / height measurements. |
-| **RTI provenance** | `construct-rti.sparql` | Per RTI output: the PTM/HSH Distribution (`dcat:Distribution` + `chs:Result`) and its processing parameters, from `info.json` + `*-ptm.json`. |
+| **Static base** | `shared.ttl` + `enrich-metadata.json` | Project, site (with geometry and Wikidata link), agent and roles, equipment (camera, RTI dome), software (Darktable, RelightLab), the RTI method, the 11 figures and their dataset series. |
+| **Dataset triples** | `construct-dataset.sparql` + `dataset-config.csv` | Per session: survey and its time span, agent roles, equipment configuration (ISO, aperture, shutter speed, focal length), observation collection, dataset, and the JPEG, RAF and download distributions. |
+| **Photo triples** | `construct-photos.sparql` | Per frame: an observation, its JPEG and RAF `PhotographicDocumentation`, with file-size / width / height measurements. |
+| **RTI provenance** | `construct-rti.sparql` + `construct-provenance.sparql` | Per session: the RTI distribution with its processing parameters, and the chain RAW development → developed image set → RTI fitting → RTI model. |
 
-### ODP pattern (generic)
+### Identifiers
 
-```
-chs:CulturalHeritageProject
-  └─ chs:hasSurvey ────────────────────► chs:CulturalHeritageSurvey
-        ├─ chs:isSurveyOn ──────────────► chs:CulturalProperty
-        ├─ chs:usesEquipmentConfiguration ► chs:EquipmentConfiguration
-        │        └─ chs:usesEquipment ────► chs:Hardware
-        └─ chs:hasObservationCollection ─► chs:ObservationCollection
-                 └─ chs:hasMember ────────► chs:Observation
-                          ├─ chs:hasFeatureOfInterest ► chs:FeatureOfInterest
-                          └─ chs:hasResult ───────────► chs:Result
-```
+Every resource lives in one namespace, `https://w3id.org/rupemagna-rti/ontology#` (prefix
+`rpm-rti:`). Names follow the pattern `{type}-{session}[-{frame}][-{kind}]`, e.g.
+`survey-RTI-10`, `obs-RTI-35-DSCF6253`, `photo-RTI-35-DSCF6253-jpg`, `dist-RTI-10-download`.
+Per-frame names include the session because camera file names repeat across sessions.
 
-### Rupe Magna instance
+### Survey, observations and photos
 
 ```
-rm-project:rupe-magna-rti                     chs:CulturalHeritageProject
+rpm-rti:project-rupe-magna                     chs:CulturalHeritageProject
+  ├─ chs:hasTemporalScope · chs:hasSpaceScope ► scope-rupe-magna-time · -space
   └─ chs:hasSurvey
-       rm-survey:{session}                     chs:CulturalHeritageSurvey
-         ├─ chs:isSurveyOn ──► rm-fig:{figure} , rm-site:rupe-magna   (figure + site)
-         ├─ core:hasAgentRole ► rm-role:{session}-photographer
-         ├─ chs:usesMethod ──► rm-method:rti
-         ├─ tiapit:startTime / tiapit:endTime
+       survey-{session}                         chs:CulturalHeritageSurvey · crmdig:D2_Digitization_Process
+         ├─ a-cd:isSurveyOn ──► fig-{figure} , site-rupe-magna
+         ├─ chs:useMethod ────► method-rti
+         ├─ chs:hasTemporalScope ► scope-{session}-time   (the acquisition day)
+         ├─ core:hasAgentRole ► role-{session}-photographer
          ├─ chs:usesEquipmentConfiguration
-         │    rm-econf:{session}               chs:EquipmentConfiguration
-         │      ├─ chs:usesEquipment ► rm-equip:rti-dome , rm-equip:fujifilm-xs20
-         │      └─ a-dd:hasMeasurementCollection
-         │           └─ ISO · aperture · shutter · focal length
+         │    econf-{session}                   chs:EquipmentConfiguration
+         │      ├─ chs:usesEquipment ► equip-fujifilm-xs20 , equip-rti-dome
+         │      └─ a-dd:hasMeasurement ► ISO · aperture · shutter speed · focal length
          └─ chs:hasObservationCollection
-              rm-ocoll:{session}               chs:ObservationCollection
+              ocoll-{session}                   chs:ObservationCollection
                 └─ chs:hasMember  (one per captured frame)
-                     rm-obs:{frame}            chs:Observation
-                       ├─ chs:hasFeatureOfInterest ► rm-fig:{figure}
-                       └─ chs:hasResult
-                            ├─ rm-photo:{frame}-jpg   (JPEG)
-                            └─ rm-photo:{frame}-raw   (RAF — RAW+Fast Forge only)
+                     obs-{session}-{frame}      chs:Observation
+                       ├─ chs:hasFeatureOfInterest ► fig-{figure}
+                       └─ chs:hasResult ► photo-{session}-{frame}-raw   (RAF, when RAW exists)
+
+photo-{session}-{frame}-jpg                     a-cd:PhotographicDocumentation  (part of dist-{session}-jpg)
+  └─ a-dd:hasMeasurementCollection ► file size · width · height
 ```
 
-The DCAT publication layer and the RTI processing output close the loop back to
-the originating survey:
+### Processing chain
 
 ```
-rm-data:{session}              dcat:Dataset
-  ├─ dcat:inSeries ──────────► rm-series:{figure}
-  ├─ dcat:distribution ──────► rm-dist:{session}-jpg   (image/jpeg)
-  ├─ dcat:distribution ──────► rm-dist:{session}-raw   (image/x-fujifilm-raf)
-  └─ prov:wasGeneratedBy ────► rm-survey:{session}
+ocoll-{session} ──► act-rawdev-{session}      (Darktable)  ──► devimg-{session}     developed JPEG set
+devimg-{session} ─► act-rtifit-{session}-ptm  (RelightLab) ──► model-{session}-ptm  RTI model, depicts fig-{figure}
+model-{session}-ptm ── rpm-rti:isDistributedAs ──► dist-{session}-ptm
+```
 
-rm-dist:{session}-ptm          dcat:Distribution , chs:Result   ← info.json + *-ptm.json
-  ├─ prov:wasGeneratedBy ────► rm-survey:{session}
+Both activities carry an analyst role (`role-{session}-analyst`) and the software used.
+
+### Publication (DCAT)
+
+```
+data-{session}                 dcat:Dataset
+  ├─ dcat:inSeries ──────────► series-{figure}             dcat:DatasetSeries
+  ├─ dcat:distribution ──────► dist-{session}-jpg          image/jpeg
+  ├─ dcat:distribution ──────► dist-{session}-raw          image/x-fujifilm-raf (when RAW exists)
+  ├─ dcat:distribution ──────► dist-{session}-ptm          RTI (WEB) — the RTI model
+  ├─ dcat:distribution ──────► dist-{session}-download     application/zip — the published archive
+  ├─ dcat:landingPage · dct:isReferencedBy · dct:issued   (from dataset-config.csv, when filled)
+  └─ prov:wasGeneratedBy ────► survey-{session}
+
+dist-{session}-ptm             dcat:Distribution , chs:Result   ← info.json + *-ptm.json
   ├─ dct:created (UTC) · dct:identifier (uuid) · schema:width / height
   └─ a-dd:hasMeasurementCollection
        └─ planes · JPEG quality · basis type · web layout
@@ -256,7 +286,7 @@ rm-dist:{session}-ptm          dcat:Distribution , chs:Result   ← info.json + 
 
 The ODP expects `chs:CulturalProperty` / `chs:FeatureOfInterest` where the data
 uses ArCo's `arco:ArchaeologicalProperty` (the site and the figures). Two
-`rdfs:subClassOf` declarations in `rupemagna-rti-ontology.owl` make this OWL-valid:
+`rdfs:subClassOf` declarations in `rupemagna-rti-ontology.ttl` make this OWL-valid:
 
 ```turtle
 arco:ArchaeologicalProperty
@@ -264,55 +294,53 @@ arco:ArchaeologicalProperty
     rdfs:subClassOf chs:FeatureOfInterest .
 ```
 
-Without them, a reasoner would flag range violations on `chs:isSurveyOn`
+Without them, a reasoner would flag range violations on `a-cd:isSurveyOn`
 (Survey → CulturalProperty) and `chs:hasFeatureOfInterest`.
 
 ### Application-profile ontology
 
-`rupemagna-rti-ontology.owl` defines **no new classes or properties**. It imports
-the CHS-ODP and the supporting ontologies, declares the alignment bridge above,
-and adds OWL cardinality restrictions that document the expected shape of a
-session — e.g. each Survey `isSurveyOn` ≥ 2 `ArchaeologicalProperty` (figure +
-site), each `EquipmentConfiguration` uses exactly 2 `Hardware`, and each
-`ObservationCollection` holds 48 `Observation` members (one per dome LED).
+`rupemagna-rti-ontology.ttl` is a **self-contained** application profile: the CHS-ODP and the
+supporting vocabularies are inlined and profiled, with no `owl:imports`. It declares the
+alignment bridge above and 12 project classes (`rpm-rti:RTISurvey`, `RockArtFigure`,
+`RockArtSite`, `RawCaptureSet`, `RAWDevelopment`, `DevelopedImageSet`, `RTIFitting`,
+`RTIModel`, `RTIMethod`, `Technique`, `PhotographerRole`, `AnalystRole`). Its domains and ranges
+document the profile; cardinality, fixed-value and datatype constraints are not in the ontology
+but in the SHACL shapes of each ontology iteration
+([rupe-magna-rti-ontology](https://codeberg.org/infinity-project/rupe-magna-rti-ontology)).
+semRTI uses the ontology only for the optional reasoning step.
 
 ### Figures (F01–F11)
 
-| Figure | Sessions | Sector | Name |
-|---|---|---|---|
-| F01 | RTI-01 – RTI-10 | AA | The Praying Figure with Spiral |
-| F02 | RTI-11 – RTI-12 | B | The Praying Woman Figure |
-| F03 | RTI-13 – RTI-18 | F | The Spiral Figure |
-| F04 | RTI-19 – RTI-23 | L | The Warrior Figure with Shield |
-| F05 | RTI-24 | L | The Second Warrior Figure |
-| F06 | RTI-25 – RTI-26 | L | The Wild Boar Figure |
-| F07 | RTI-27 – RTI-28 | Q | The Goat Figure with a Beard |
-| F08 | RTI-29 – RTI-33 | Q | The Second Goat Figure |
-| F09 | RTI-34 – RTI-35 | Q | The Map-like Figure |
-| F10 | RTI-36 – RTI-38 | S | The Knight Figure |
-| F11 | RTI-39 – RTI-40 | S | The Figure with a Square |
+| Figure | Sessions | Published | Sector | Name |
+|---|---|---|---|---|
+| F01 | RTI-01 – RTI-10 | 6 | AA | The Praying Figure with Spiral |
+| F02 | RTI-11 – RTI-12 | 1 | B | The Praying Woman Figure |
+| F03 | RTI-13 – RTI-18 | 4 | F | The Spiral Figure |
+| F04 | RTI-19 – RTI-23 | 4 | L | The Warrior Figure with Shield |
+| F05 | RTI-24 | 1 | L | The Second Warrior Figure |
+| F06 | RTI-25 – RTI-26 | 1 | L | The Wild Boar Figure |
+| F07 | RTI-27 – RTI-28 | 1 | Q | The Goat Figure with a Beard |
+| F08 | RTI-29 – RTI-33 | 1 | Q | The Second Goat Figure |
+| F09 | RTI-34 – RTI-35 | 2 | Q | The Map-like Figure |
+| F10 | RTI-36 – RTI-38 | 2 | S | The Knight Figure |
+| F11 | RTI-39 – RTI-40 | 1 | S | The Figure with a Square |
+
+*Published* = sessions selected and published on Zenodo (24 of 40).
 
 ### Vocabularies
 
-All project resources live under `https://w3id.org/rupemagna/resource/{type}/`
-(`project`, `survey`, `dataset`, `distribution`, `observation`, `photo`,
-`measurement`, `figure`, `equipment`, …). External vocabularies reused:
-
 | Prefix | Ontology | Used for |
 |---|---|---|
-| `chs:` | CulturalHeritageSurvey ODP | Survey, EquipmentConfiguration, Observation, Result |
-| `arco:` | ArCo | `ArchaeologicalProperty` — site and figures |
-| `a-cd:` | ArCo context-description | `PhotographicDocumentation` |
-| `a-dd:` | ArCo denotative-description | `Measurement`, `MeasurementCollection`, `MeasurementType` |
-| `core:` | ArCo core | `AgentRole` |
-| `dcat:` | DCAT | `Dataset`, `DatasetSeries`, `Distribution` |
-| `dct:` | Dublin Core Terms | creator, license, format, created, spatial |
-| `foaf:` | FOAF | `Person`, name, mbox |
-| `geo:` | WGS84 Geo | lat, long, alt |
-| `geosparql:` | OGC GeoSPARQL | site `Geometry` + `asWKT` (WKT point, from the same GPS) |
-| `muapit:` · `roapit:` · `tiapit:` | MU · RO · TI profiles | units & values · agent roles · start/end time |
-| `schema:` | Schema.org | equipment attributes, item count, version |
+| `rpm-rti:` | Rupe Magna RTI application profile | all project resources and the 12 project classes |
+| `chs:` | CulturalHeritageSurvey ODP | project, survey, equipment configuration, observation, result |
+| `arco:` · `a-cd:` · `a-dd:` · `core:` | ArCo (+ context / denotative description, core) | archaeological property, survey target, photographic documentation, measurements, agent roles |
+| `crm:` · `crmdig:` · `crmsci:` | CIDOC CRM, CRMdig, CRMsci | activities, digitisation, data objects, software, observations |
+| `dcat:` · `dct:` | DCAT, Dublin Core Terms | datasets, series, distributions; creator, licence, format, dates |
 | `prov:` | PROV-O | `wasGeneratedBy` (output → survey) |
+| `foaf:` · `schema:` | FOAF, Schema.org | person, equipment and software attributes, item count, size |
+| `geo:` · `geosparql:` | WGS84 Geo, OGC GeoSPARQL | site coordinates and WKT point |
+| `muapit:` · `roapit:` · `tiapit:` | Italian MU · RO · TI profiles | units & values · roles · start/end time |
+| `cis:` · `dul:` | Cultural-ISTAT CIS, DOLCE+DnS Ultralite | site as cultural institute; collection / situation / description (from reasoning) |
 
 ---
 
@@ -323,20 +351,29 @@ All project resources live under `https://w3id.org/rupemagna/resource/{type}/`
 | `semRTI.py` | The pipeline — interactive menu + KG Builder. |
 | `enrich-metadata.json` | Single source of project/author metadata. |
 | `shared.ttl` | Static ABox base (shared resources + figures). |
-| `dataset-config.csv` | Session → figure → sector → name mapping (40 sessions). |
-| `construct-dataset.sparql` · `construct-photos.sparql` · `construct-rti.sparql` | SPARQL Anything CONSTRUCT templates (dataset · photo · RTI provenance triples). |
-| `rupemagna-rti-ontology.owl` · `CulturalHeritageSurvey.ttl` · `catalog-v001.xml` | Application-profile ontology and CHS-ODP pattern. |
+| `dataset-config.csv` | One row per session (40): figure, sector, figure name, acquisition dates and the optional publication columns (`issued`, `landingPage`, `isReferencedBy`, `downloadURL`, `downloadMediaType`). |
+| `construct-dataset.sparql` · `construct-photos.sparql` · `construct-rti.sparql` · `construct-provenance.sparql` | SPARQL Anything CONSTRUCT templates (dataset · photo · RTI distribution · processing chain). |
+| `rupemagna-rti-ontology.ttl` · `catalog-v001.xml` | Application-profile ontology (used by the optional reasoning step) and its catalog. |
 | `rdf-plugin/` | C++ RelightLab plugin (`rdfexport.*`, `metadataframe.*`) — emits the provenance JSON. |
-| `sparql-anything.jar` | SPARQL Anything engine (download separately). |
+| `semRTI-interface.png` | Screenshot of the menu, shown at the top of this README. |
+| `sparql-anything*.jar` | SPARQL Anything command-line engine (download separately, any version name). |
 
 ---
 
 ## Data availability
 
-The survey scope documented in `dataset-config.csv` and `shared.ttl` is the full
-campaign: **40 sessions, 11 figures**. This repository ships **two sample
-sessions** (F01/RTI-08, F03/RTI-17) so the pipeline can be run end-to-end; the
-complete deliverable can be regenerated once the full source data is available.
+The survey scope in `dataset-config.csv` and `shared.ttl` is the full campaign: **40 sessions,
+11 figures**. **24 sessions** were selected and published on Zenodo,
+[10.5281/zenodo.21300390](https://doi.org/10.5281/zenodo.21300390), one zip per session
+(JPEG, RAW where available, and the RTI model).
+
+This repository ships, for each of the 24 sessions, RelightLab's `info.json` and the plugin's
+`*-ptm.json` (in `02-datasets/Rupe Magna/<figure>/<session>/ptm/`), and the knowledge graph of
+every run in `03-outputs/knowledge-graph/`. The photos are not in the repository: to regenerate
+the graph, download the zips from Zenodo and put each session's JPEGs next to its `ptm/` folder,
+in `jpg-export/` when they were developed from RAW, or in `jpg/` for the JPEG-only sessions
+(RTI-03, RTI-12, RTI-15, RTI-16, RTI-24). semRTI reads the folder name to know whether a
+session has RAF files.
 
 ---
 

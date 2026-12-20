@@ -24,50 +24,100 @@ Reference issues, pull requests, or commits (e.g. `#12`) to help trace the reaso
 
 ## [Unreleased]
 
+Each entry starts with its date and, when it solves one, the problem number of the 3DARCHEO
+workflow report (P1, P4, …). "Checked" lines give the numbers measured on a real run: run names
+are the log names in `04-logs/knowledge-graph/`.
+
 ### Added
 
 - INFINITY Ecosystem governance/metadata scaffold (`component.md`, `codemeta.json`,
   `CITATION.cff`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `SUPPORT.md`,
   `MAINTAINERS.md`, `docs/governance.md`, `docs/release-process.md`, `docs/ethics/`), adopted from
   [`infinity-project/infinity-template`](https://codeberg.org/infinity-project/infinity-template).
-- `01-pipeline/dataset-config.csv`: optional publication columns `issued`, `landingPage`,
-  `isReferencedBy`, `downloadURL`, `downloadMediaType`; an empty cell produces no triple. Filled
-  for the 24 sessions published on Zenodo (record
+- **2026-12-09 · P4** — `01-pipeline/dataset-config.csv`: optional publication columns `issued`,
+  `landingPage`, `isReferencedBy`, `downloadURL`, `downloadMediaType`; an empty cell produces no
+  triple. Filled for the 24 sessions published on Zenodo (record
   [10.5281/zenodo.21300390](https://doi.org/10.5281/zenodo.21300390), issued 2026-07-26, one zip
   per session) and referenced by the thesis
   [10.5281/zenodo.21300400](https://doi.org/10.5281/zenodo.21300400).
-- `construct-dataset.sparql`: each dataset gets `dcat:landingPage` and `dct:isReferencedBy` from
-  the CSV, and a third distribution `dist-{sessionID}-download` for the published archive
-  (`dcat:downloadURL`, `dcat:accessURL` = landing page, `dcat:mediaType` + `dct:format` from
-  `downloadMediaType`, `dct:issued`, `dct:license`). Note: the iter11
-  shapes do not accept it yet (`dcat:Distribution` allows only JPEG, RAF or "RTI (WEB)";
-  `dcat:Dataset` allows at most 3 distributions).
+- **2026-12-09 · P4** — `construct-dataset.sparql`: each dataset gets `dcat:landingPage` and
+  `dct:isReferencedBy` from the CSV, and a third distribution `dist-{sessionID}-download` for the
+  published archive (`dcat:downloadURL`, `dcat:accessURL` = landing page, `dcat:mediaType` +
+  `dct:format` from `downloadMediaType`, `dct:issued`, `dct:license`).
+  - Checked on run `2026-12-20_18-50-49_Rupe_Magna`: 24 download distributions
+    (`dcat:Distribution` 67 → 91), 24 `dcat:landingPage`, 24 `dct:isReferencedBy`; competency
+    question G2 67 → 91 rows, rm1 lists a 4th format (`application/zip`, 24).
+  - Expected SHACL violations with the iter11 shapes, until iter12: `DatasetShape` (19 datasets
+    now have 4 distributions, max 3 allowed) and `DistributionShape` (the 24 zips have no
+    `schema:numberOfItems` and `application/zip` is not an allowed format).
 
 ### Changed
 
-- `construct-dataset.sparql` reads session metadata from `dataset-config.csv` (through
-  `CSV_LOCATION_PLACEHOLDER`, already passed by `semRTI.py` but never read) instead of an embedded
-  `VALUES` table. The mapping now holds only rules; project data lives in the CSV.
-- `01-pipeline/dataset-config.csv`: `startDate` and `endDate` now hold each session's acquisition
-  day (2025-09-04, 05 or 06) instead of the campaign range 2025-09-05 → 2025-09-09. The 24
-  published sessions were checked against EXIF `CreateDate`; the 16 rejected ones come from the
-  field notes.
-- `04-logs/datasets-observation.csv`: new `Acquisition Date` column with the same dates.
+- **2026-12-20** — One output folder per run: the knowledge graph and its EXIF JSON are written
+  to `03-outputs/knowledge-graph/<run>/`, where `<run>` is the name of the run's log file (e.g.
+  `2026-12-20_18-50-49_Rupe_Magna`). Before, every run overwrote `03-outputs/knowledge-graph/`.
+  The earlier outputs moved to the same layout, named after their logs:
+  `knowledge-graph-08072026` → `knowledge-graph/2026-07-08_13-25-05_Rupe_Magna`,
+  `knowledge-graph-21072026` → `knowledge-graph/2026-07-21_14-42-40_Rupe_Magna`,
+  `knowledge-graph-22072026` → `knowledge-graph/2026-07-22_10-32-43_Rupe_Magna`. The empty `test`
+  file in the 21/07 folder was removed, and the logs of the 08/07 and 22/07 runs were added to
+  `04-logs/knowledge-graph/`, so every output has its log. README updated.
+  - Checked on run `2026-12-20_18-50-49_Rupe_Magna`: output in
+    `03-outputs/knowledge-graph/2026-12-20_18-50-49_Rupe_Magna/`, same name as its log.
+- **2026-12-20** — semRTI finds the SPARQL Anything JAR whatever version its name carries: any
+  `sparql-anything*.jar` in `01-pipeline/` works, the highest version wins, and the
+  `-server-` JAR is skipped. The log records which JAR was used. Before, the JAR had to be
+  renamed `sparql-anything.jar`.
+  - Checked on run `2026-12-20_18-50-49_Rupe_Magna` with `sparql-anything-v1.3.0.jar`: the graph
+    is identical, triple by triple, to the earlier run of 18:16 that day (148,588 triples, not
+    kept). `.gitignore` now ignores any `01-pipeline/sparql-anything*.jar` (the 1.3.0 JAR is
+    169 MB, over GitHub's file limit).
+- **2026-12-20** — `.gitignore` no longer ignores `*.log` (a rule from the INFINITY template):
+  the run logs in `04-logs/` are the record of each knowledge graph and belong to the
+  repository, so `git add -A` now includes them.
+- **2026-12-20** — README brought in line with the code: two install commands (`brew` +
+  `pip --user --break-system-packages`), Java 21+ (required by SPARQL Anything 1.x), `owlrl`,
+  link to all SPARQL Anything releases; Zenodo dataset link; mermaid architecture diagram; the
+  five *Generate KG* steps (with optional reasoning); the knowledge-graph section rewritten on
+  the real graph (one `rpm-rti:` namespace, per-frame IRIs with the session, processing chain,
+  download distribution); the ontology described as it is (self-contained `.ttl`, 12 project
+  classes, constraints in SHACL); file list and data availability (24 sessions on Zenodo,
+  `jpg-export/` vs `jpg/`). Removed the 1.0.1 change box and the rulebook note.
+- **2026-12-09 · P4** — `construct-dataset.sparql` reads session metadata from
+  `dataset-config.csv` (through `CSV_LOCATION_PLACEHOLDER`, already passed by `semRTI.py` but never
+  read) instead of an embedded `VALUES` table. The mapping now holds only rules; project data
+  lives in the CSV.
+- **2026-12-09 · P4** — `01-pipeline/dataset-config.csv`: `startDate` and `endDate` now hold each
+  session's acquisition day (2025-09-04, 05 or 06) instead of the campaign range
+  2025-09-05 → 2025-09-09. The 24 published sessions were checked against EXIF `CreateDate`; the 16
+  rejected ones come from the field notes.
+- **2026-12-09 · P4** — `04-logs/datasets-observation.csv`: new `Acquisition Date` column with
+  the same dates.
 
 ### Fixed
 
-- Session dates in the KG (3DARCHEO report P4): each survey's `tiapit:TimeInterval` now spans its
+- **2026-12-09 · P4** — Session dates in the KG: each survey's `tiapit:TimeInterval` now spans its
   real acquisition day, and `dct:issued` holds the publication date (`issued` column) instead of
   the acquisition start, as `dct:issued` means formal issuance.
-- Per-frame IRIs now include the session ID (`construct-photos.sparql`): observation, JPEG and RAF
-  photo, measurement collections and file-size, width and height measurements, e.g.
-  `obs-RTI-35-DSCF6253` instead of `obs-DSCF6253`. Camera file names are not unique across the
-  published datasets: DSCF5385–DSCF5393 are the same frames in RTI-21 and RTI-22, while DSCF5957
-  (RTI-09, RTI-10), DSCF6156 (RTI-34, RTI-38) and DSCF6253 (RTI-17, RTI-35) are different frames
-  with the same name. The KG merged them, so 1,149 files became 1,137 observations. Every file of
-  every dataset is now its own resource (1,149). Measurement labels also name the session; file
-  names (`acd:digitalFileName`) are unchanged and match the published Zenodo dataset
-  (3DARCHEO report P1).
+  - Checked on run `2026-12-20_18-50-49_Rupe_Magna`: the 24 survey time spans fall on 4 Sep
+    (2 sessions), 5 Sep (9) and 6 Sep (13), all equal to the CSV; `dct:issued` is 2026-07-26 on
+    the 24 datasets and the 24 zips (before: 2025-09-05 on 24 datasets).
+- **2026-12-09 · P1** — Per-frame IRIs now include the session ID (`construct-photos.sparql`):
+  observation, JPEG and RAF photo, measurement collections and file-size, width and height
+  measurements, e.g. `obs-RTI-35-DSCF6253` instead of `obs-DSCF6253`. Camera file names are not
+  unique across the published datasets: DSCF5385–DSCF5393 are the same frames in RTI-21 and
+  RTI-22, while DSCF5957 (RTI-09, RTI-10), DSCF6156 (RTI-34, RTI-38) and DSCF6253 (RTI-17, RTI-35)
+  are different frames with the same name. The KG merged them, so 1,149 files became 1,137
+  observations. Every file of every dataset is now its own resource. Measurement labels also name
+  the session; file names (`acd:digitalFileName`) are unchanged and match the published Zenodo
+  dataset.
+  - Checked on run `2026-12-20_18-50-49_Rupe_Magna` (against the 22/07 KG): observations
+    1,137 → 1,149; photo resources (JPG + RAF) 2,034 → 2,058; image measurements 5,205 → 5,265;
+    no measurement with two file sizes any more. SHACL: `PhotographicDocumentationShape`
+    24 → 0 violations, `ObservationShape` loses the 2 double-figure violations. Competency
+    questions B1 1,221 → 1,149 rows (one per observation), B2 933 → 909 (one per RAF), E1
+    5,271 → 5,265 (one per measurement). Apart from these renamed IRIs, the only triples that
+    differ from the 22/07 KG are the P4 changes above.
 
 ## [1.0.1] - 2026-06-26
 

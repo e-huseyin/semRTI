@@ -1,5 +1,5 @@
 # Project-specific
-01-pipeline/sparql-anything.jar
+01-pipeline/sparql-anything*.jar
 
 # OS / editor
 .DS_Store
@@ -21,7 +21,6 @@ htmlcov/
 # Build / release artifacts
 dist/
 build/
-*.log
 
 # Secrets / local config
 .env

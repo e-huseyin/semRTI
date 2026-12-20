@@ -46,7 +46,6 @@ METADATA_FILE       = os.path.join(SCRIPT_DIR, 'enrich-metadata.json')
 METADATA_KEYS = ['author', 'role', 'email', 'orcid', 'affiliation',
                  'license', 'license_url', 'site',
                  'city', 'province', 'country', 'gps_lat', 'gps_lon', 'gps_alt']
-SPARQL_ANYTHING_JAR = os.path.join(SCRIPT_DIR, 'sparql-anything.jar')
 TEMPLATE_DATASET    = os.path.join(SCRIPT_DIR, 'construct-dataset.sparql')
 TEMPLATE_PHOTOS     = os.path.join(SCRIPT_DIR, 'construct-photos.sparql')
 TEMPLATE_RTI        = os.path.join(SCRIPT_DIR, 'construct-rti.sparql')
@@ -55,6 +54,21 @@ ONTOLOGY_TTL        = os.path.join(SCRIPT_DIR, 'rupemagna-rti-ontology.ttl')
 KG_DATASET_CSV      = os.path.join(SCRIPT_DIR, 'dataset-config.csv')
 KG_SHARED_TTL       = os.path.join(SCRIPT_DIR, 'shared.ttl')
 KG_OUTPUTS_DIR      = os.path.join(OUTPUTS_DIR, 'knowledge-graph')
+
+def _sparql_anything_jar():
+    """Return the SPARQL Anything JAR in 01-pipeline/, whatever version its name
+    carries (sparql-anything.jar, sparql-anything-v1.3.0.jar, ...), so a new
+    release works without renaming it. The server JAR
+    (sparql-anything-server-*.jar) is skipped: semRTI needs the command-line
+    one. With several JARs the highest version wins; with none, return None."""
+    jars = [j for j in glob.glob(os.path.join(SCRIPT_DIR, 'sparql-anything*.jar'))
+            if 'server' not in os.path.basename(j).lower()]
+    if not jars:
+        return None
+    def version(path):
+        return tuple(int(n) for n in re.findall(r'\d+', os.path.basename(path)))
+    return max(jars, key=version)
+
 
 RDF_PLUGIN_DIR   = os.path.join(SCRIPT_DIR, 'rdf-plugin')
 RDF_PLUGIN_FILES = ['rdfexport.h', 'rdfexport.cpp', 'metadataframe.h', 'metadataframe.cpp']
@@ -577,7 +591,7 @@ def _run_construct(template_path, replacements, out_path, logger):
             # literals (accented names, em dashes) as Cp1252 and re-encodes
             # the already-wrong string as UTF-8 on the way out, i.e. mojibake.
             ['java', '-Dfile.encoding=UTF-8', '-Dsun.jnu.encoding=UTF-8',
-             '-Dnative.encoding=UTF-8', '-jar', SPARQL_ANYTHING_JAR,
+             '-Dnative.encoding=UTF-8', '-jar', _sparql_anything_jar(),
              '-q', tmp, '-o', out_path],
             capture_output=True, text=True
         )
@@ -873,7 +887,7 @@ def _kg_apply_reasoning(g, logger, ontology_path=ONTOLOGY_TTL):
 
 
 def _kg_build_final(dataset_dir, site_name, meta, logger, apply_reasoning=False,
-                     ontology_path=ONTOLOGY_TTL):
+                     ontology_path=ONTOLOGY_TTL, run_id=''):
     """Build a single final Knowledge Graph TTL: EXIF → dataset + photo triples
     (SPARQL Anything) + RTI provenance (provenance JSON) + shared.ttl, merged in
     memory with rdflib and written once. No intermediate triple files; no JPG
@@ -882,10 +896,13 @@ def _kg_build_final(dataset_dir, site_name, meta, logger, apply_reasoning=False,
     reasoning over `ontology_path` (defaults to ONTOLOGY_TTL)."""
     import rdflib
     safe_site = re.sub(r'[^\w\-]', '-', site_name).lower().strip('-')
-    os.makedirs(KG_OUTPUTS_DIR, exist_ok=True)
+    # One output folder per run, named like the run's log file
+    # (e.g. 2026-12-20_18-16-53_Rupe_Magna), so no run overwrites another.
+    out_dir = os.path.join(KG_OUTPUTS_DIR, run_id) if run_id else KG_OUTPUTS_DIR
+    os.makedirs(out_dir, exist_ok=True)
 
-    exif_json = os.path.join(KG_OUTPUTS_DIR, f'{safe_site}-exif.json')
-    final_ttl = os.path.join(KG_OUTPUTS_DIR, f'{safe_site}-knowledge-graph.ttl')
+    exif_json = os.path.join(out_dir, f'{safe_site}-exif.json')
+    final_ttl = os.path.join(out_dir, f'{safe_site}-knowledge-graph.ttl')
     tmp_c     = os.path.join(SCRIPT_DIR, '_tmp-section-c.ttl')
     tmp_d     = os.path.join(SCRIPT_DIR, '_tmp-section-d.ttl')
     total_steps = 5 if apply_reasoning else 4
@@ -1011,8 +1028,9 @@ def run_knowledge_graph():
     for dep in ['exiftool', 'java']:
         if shutil.which(dep) is None:
             missing.append(dep)
-    if not os.path.exists(SPARQL_ANYTHING_JAR):
-        missing.append('sparql-anything.jar')
+    if _sparql_anything_jar() is None:
+        missing.append('sparql-anything*.jar in 01-pipeline/ '
+                       '(https://github.com/SPARQL-Anything/sparql.anything/releases)')
     if not os.path.isdir(dataset_dir):
         missing.append(f'dataset not found: {dataset_dir}')
 
@@ -1065,19 +1083,24 @@ def run_knowledge_graph():
                        "(pip install owlrl to enable).[/dim]")
 
     logger, log_path = _make_logger('knowledge-graph', site_name)
+    # The run's output folder takes the log file's name (timestamp + site).
+    run_id = os.path.splitext(os.path.basename(log_path))[0]
     logger.info(f"Dataset: {dataset_dir}")
     logger.info(f"Site:    {site_name}")
+    logger.info(f"Output:  {os.path.join(KG_OUTPUTS_DIR, run_id)}")
+    logger.info(f"SPARQL Anything: {os.path.basename(_sparql_anything_jar())}")
 
     console.clear()
     console.print()
     console.rule(f"[bold cyan]GENERATE KNOWLEDGE GRAPH[/bold cyan]  [dim]·  {site_name}[/dim]")
     console.print(f"  [dim]Dataset : {dataset_dir}[/dim]")
     console.print(f"  [dim]Log     : {os.path.basename(log_path)}[/dim]")
+    console.print(f"  [dim]Output  : knowledge-graph/{run_id}/[/dim]")
     console.rule(style="dim")
 
     try:
         _kg_build_final(dataset_dir, site_name, meta, logger, apply_reasoning=apply_reasoning,
-                         ontology_path=ontology_path)
+                         ontology_path=ontology_path, run_id=run_id)
     except Exception as e:
         console.print(f"\n  [red][!] Error: {e}[/red]")
         logger.error(str(e), exc_info=True)
