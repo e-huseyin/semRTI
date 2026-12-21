@@ -54,6 +54,9 @@ ONTOLOGY_TTL        = os.path.join(SCRIPT_DIR, 'rupemagna-rti-ontology.ttl')
 KG_DATASET_CSV      = os.path.join(SCRIPT_DIR, 'dataset-config.csv')
 KG_SHARED_TTL       = os.path.join(SCRIPT_DIR, 'shared.ttl')
 KG_OUTPUTS_DIR      = os.path.join(OUTPUTS_DIR, 'knowledge-graph')
+# Saved EXIF export of a dataset, next to its figure folders
+# (02-datasets/<site>/exif.json): lets Generate KG run without the images.
+EXIF_SAVED_NAME     = 'exif.json'
 
 def _sparql_anything_jar():
     """Return the SPARQL Anything JAR in 01-pipeline/, whatever version its name
@@ -564,6 +567,54 @@ def _kg_step2_exif_export(dataset_dir, exif_json, logger):
     return count
 
 
+def _saved_exif_info(path):
+    """(record count, last-modified 'YYYY-MM-DD HH:MM') of a saved EXIF export,
+    or None if the file is missing or is not a JSON list."""
+    try:
+        with open(path, encoding='utf-8') as f:
+            records = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(records, list):
+        return None
+    when = datetime.fromtimestamp(os.path.getmtime(path)).strftime('%Y-%m-%d %H:%M')
+    return len(records), when
+
+
+def _kg_step1_exif(dataset_dir, exif_json, exif_source, logger):
+    """Step 1 of Generate KG: put the dataset's EXIF records in exif_json (the
+    run's own copy, kept in its output folder).
+      'images' — read the JPGs with exiftool (as before), then refresh the saved
+                 export <dataset>/exif.json, unless the new read has fewer
+                 records than the saved one (e.g. a folder missing from the disk);
+      'saved'  — copy <dataset>/exif.json: no images and no exiftool needed.
+    Returns the number of records."""
+    saved = os.path.join(dataset_dir, EXIF_SAVED_NAME)
+    if exif_source == 'saved':
+        info = _saved_exif_info(saved)
+        if info is None:
+            logger.error(f"Saved EXIF file missing or invalid: {saved}")
+            with open(exif_json, 'w', encoding='utf-8') as f:
+                f.write('[]')
+            return 0
+        shutil.copyfile(saved, exif_json)
+        logger.info(f"EXIF source: saved file {saved} ({info[0]} records, "
+                    f"last updated {info[1]}) → {exif_json}")
+        return info[0]
+
+    logger.info("EXIF source: the images (exiftool)")
+    count = _kg_step2_exif_export(dataset_dir, exif_json, logger)
+    if count > 0:
+        old = _saved_exif_info(saved)
+        if old is not None and count < old[0]:
+            logger.warning(f"Saved EXIF file kept: it has {old[0]} records, this read only "
+                           f"{count} — are some session folders missing? ({saved})")
+        else:
+            shutil.copyfile(exif_json, saved)
+            logger.info(f"Saved EXIF file updated: {saved} ({count} records)")
+    return count
+
+
 def _run_construct(template_path, replacements, out_path, logger):
     """Render a SPARQL Anything CONSTRUCT template (substituting the given
     token→value pairs), run it, and write Turtle to out_path. Returns True on
@@ -887,7 +938,7 @@ def _kg_apply_reasoning(g, logger, ontology_path=ONTOLOGY_TTL):
 
 
 def _kg_build_final(dataset_dir, site_name, meta, logger, apply_reasoning=False,
-                     ontology_path=ONTOLOGY_TTL, run_id=''):
+                     ontology_path=ONTOLOGY_TTL, run_id='', exif_source='images'):
     """Build a single final Knowledge Graph TTL: EXIF → dataset + photo triples
     (SPARQL Anything) + RTI provenance (provenance JSON) + shared.ttl, merged in
     memory with rdflib and written once. No intermediate triple files; no JPG
@@ -913,10 +964,15 @@ def _kg_build_final(dataset_dir, site_name, meta, logger, apply_reasoning=False,
     print(f"  Dataset : {dataset_dir}")
     print(sep)
 
-    print(f"\n[1/{total_steps}] Exporting EXIF to JSON...")
+    if exif_source == 'saved':
+        print(f"\n[1/{total_steps}] Reading the saved EXIF file ({EXIF_SAVED_NAME})...")
+    else:
+        print(f"\n[1/{total_steps}] Exporting EXIF from the images to JSON...")
     logger.info("=== EXIF export ===")
-    n = _kg_step2_exif_export(dataset_dir, exif_json, logger)
+    n = _kg_step1_exif(dataset_dir, exif_json, exif_source, logger)
     print(f"      → {n} records")
+    if n == 0:
+        raise RuntimeError("knowledge-graph build failed: no EXIF records")
 
     print(f"\n[2/{total_steps}] Generating dataset + photo triples (SPARQL Anything)...")
     logger.info("=== Dataset + photo triples ===")
@@ -1017,6 +1073,52 @@ def _choose_dataset(title, subtitle):
     return meta, dataset_dir, meta.get('site', 'dataset')
 
 
+def _choose_exif_source(dataset_dir, site_name):
+    """Ask where the EXIF metadata (ISO, aperture, shutter speed, focal length,
+    dates, file sizes) comes from: the images, read with exiftool, or the
+    dataset's saved export (exif.json), which needs neither the images nor
+    exiftool. Returns 'images', 'saved' or None (cancelled / nothing usable)."""
+    n_jpgs = sum(1 for _ in _iter_source_jpgs(dataset_dir))
+    saved = os.path.join(dataset_dir, EXIF_SAVED_NAME)
+    info = _saved_exif_info(saved)
+
+    console.clear()
+    console.print()
+    console.rule(f"[bold cyan]GENERATE KNOWLEDGE GRAPH[/bold cyan]  [dim]·  {site_name}  ·  EXIF metadata[/dim]")
+    console.print(f"  [dim]Dataset : {dataset_dir}[/dim]")
+    console.print()
+    console.print("  Where should the EXIF metadata (ISO, aperture, shutter speed, focal length,")
+    console.print("  dates, file sizes) come from?")
+    console.print()
+    opt1 = "From the images, with exiftool".ljust(36)
+    opt2 = f"From the saved file {EXIF_SAVED_NAME}".ljust(36)
+    if n_jpgs:
+        console.print(f"   [bold]1.[/bold]  {opt1}[dim]{n_jpgs} JPG found · also updates {EXIF_SAVED_NAME}[/dim]")
+    else:
+        console.print(f"   [dim]1.  {opt1}no JPG found in this dataset[/dim]")
+    if info:
+        console.print(f"   [bold]2.[/bold]  {opt2}[dim]{info[0]} records · updated {info[1]} · no images needed[/dim]")
+    else:
+        console.print(f"   [dim]2.  {opt2}not found in this dataset[/dim]")
+    console.print()
+
+    if not n_jpgs and not info:
+        console.print(f"  [yellow]No images and no {EXIF_SAVED_NAME}: connect the disk with the photos, "
+                      "or copy the saved file into the dataset folder.[/yellow]")
+        _wait_enter()
+        return None
+    default = '1' if n_jpgs else '2'
+    while True:
+        val = _ask(f"  Select [{default}] (Q to go back): ", default=default)
+        if val is None:
+            return None
+        if val == '1' and n_jpgs:
+            return 'images'
+        if val == '2' and info:
+            return 'saved'
+        console.print("  [yellow]Not available — choose another option.[/yellow]")
+
+
 def run_knowledge_graph():
     chosen = _choose_dataset("GENERATE KNOWLEDGE GRAPH",
                              "·  EXIF → RDF/Turtle  ·  dataset · photos · RTI")
@@ -1024,8 +1126,12 @@ def run_knowledge_graph():
         return
     meta, dataset_dir, site_name = chosen
 
+    exif_source = _choose_exif_source(dataset_dir, site_name) if os.path.isdir(dataset_dir) else 'images'
+    if exif_source is None:
+        return
+
     missing = []
-    for dep in ['exiftool', 'java']:
+    for dep in (['exiftool', 'java'] if exif_source == 'images' else ['java']):
         if shutil.which(dep) is None:
             missing.append(dep)
     if _sparql_anything_jar() is None:
@@ -1089,6 +1195,7 @@ def run_knowledge_graph():
     logger.info(f"Site:    {site_name}")
     logger.info(f"Output:  {os.path.join(KG_OUTPUTS_DIR, run_id)}")
     logger.info(f"SPARQL Anything: {os.path.basename(_sparql_anything_jar())}")
+    logger.info(f"EXIF:    {'saved file ' + EXIF_SAVED_NAME if exif_source == 'saved' else 'read from the images'}")
 
     console.clear()
     console.print()
@@ -1096,11 +1203,12 @@ def run_knowledge_graph():
     console.print(f"  [dim]Dataset : {dataset_dir}[/dim]")
     console.print(f"  [dim]Log     : {os.path.basename(log_path)}[/dim]")
     console.print(f"  [dim]Output  : knowledge-graph/{run_id}/[/dim]")
+    console.print(f"  [dim]EXIF    : {'saved file ' + EXIF_SAVED_NAME if exif_source == 'saved' else 'read from the images (exiftool)'}[/dim]")
     console.rule(style="dim")
 
     try:
         _kg_build_final(dataset_dir, site_name, meta, logger, apply_reasoning=apply_reasoning,
-                         ontology_path=ontology_path, run_id=run_id)
+                         ontology_path=ontology_path, run_id=run_id, exif_source=exif_source)
     except Exception as e:
         console.print(f"\n  [red][!] Error: {e}[/red]")
         logger.error(str(e), exc_info=True)

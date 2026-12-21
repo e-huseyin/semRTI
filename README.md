@@ -47,7 +47,9 @@ flowchart TD
     C --> D[RelightLab + RDF plugin]
     D --> E[per session: info.json + *-ptm.json]
     C --> F[exiftool → EXIF JSON]
+    F --> S[saved exif.json in the dataset folder]
     F --> H[KG Builder · Python + SPARQL Anything]
+    S -. without the photos .-> H
     E --> H
     G[dataset-config.csv · enrich-metadata.json · shared.ttl] --> H
     H --> I[optional OWL-RL reasoning with the ontology]
@@ -82,7 +84,7 @@ semRTI uses the highest version.
 | Tool | Version | Installed by | Used for |
 |---|---|---|---|
 | Python | 3.10+ | `brew install python` | running semRTI |
-| exiftool | any | `brew install exiftool` | reading the photos' EXIF metadata |
+| exiftool | any | `brew install exiftool` | reading the photos' EXIF metadata (not needed when *Generate KG* uses the saved `exif.json`) |
 | Java (Eclipse Temurin) | 21+ | `brew install temurin` | running SPARQL Anything |
 | Rich | 13.x+ | `pip install` line | the terminal menu |
 | rdflib | 6.x+ | `pip install` line | merging and writing the graph |
@@ -110,16 +112,25 @@ of your attribution and site metadata.
 python3 01-pipeline/semRTI.py
 ```
 
+On macOS you can also double-click **`semRTI.command`** in the Finder: it opens Terminal and runs
+the same command from the semRTI folder, wherever that folder is, and keeps the window open at
+the end so the last message stays readable. The first time, macOS may say the file comes from an
+unidentified developer: right-click it, choose **Open**, then **Open** again. If it does not open
+at all (for example after downloading a zip), make it executable once with
+`chmod +x semRTI.command`.
+
 On first launch the working tree is created automatically:
 
 ```
 semRTI/
 ├── 01-pipeline/                ← scripts, ontology, templates, plugin
 ├── 02-datasets/                ← place RTI datasets here
-│   └── <Site>/<Figure>/<Session>/
-│       ├── jpg-export/         ← JPEGs developed from RAW (stamped + read for EXIF)
-│       ├── jpg/                ← or: camera JPEGs, for sessions without RAW
-│       └── ptm/                ← RelightLab output (info.json + *-ptm.json)
+│   └── <Site>/
+│       ├── exif.json           ← saved EXIF of the photos (Generate KG can use it instead of them)
+│       └── <Figure>/<Session>/
+│           ├── jpg-export/     ← JPEGs developed from RAW (stamped + read for EXIF)
+│           ├── jpg/            ← or: camera JPEGs, for sessions without RAW
+│           └── ptm/            ← RelightLab output (info.json + *-ptm.json)
 ├── 03-outputs/
 │   └── knowledge-graph/        ← one folder per run
 │       └── <date_time_Site>/   ← final *.ttl + *-exif.json (same name as the run's log)
@@ -176,12 +187,20 @@ ignored. Fill this in **before** running the menu.
 |---|---|---|
 | 1 | **Your metadata → JPG** | Stamps `enrich-metadata.json` fields (author, licence, location, GPS) into your JPGs via exiftool. Optional; for archiving and sharing. |
 | 2 | **RDF Plugin Install** | Patches a cloned RelightLab source tree with the C++ plugin and builds it (`cmake` → `make`). Re-runnable; resets any previous patch first. |
-| 3 | **Generate KG** | Pick a dataset folder and build the single final knowledge graph `.ttl`. |
+| 3 | **Generate KG** | Pick a dataset folder, choose where the EXIF metadata comes from (the photos, or the saved `exif.json`), and build the single final knowledge graph `.ttl`. |
 | 4 | **Logs** | Browse timestamped logs for each pipeline stage. |
 
 ### What *Generate KG* does
 
-1. **EXIF export** — `exiftool` writes per-image technical metadata to JSON.
+1. **EXIF** — semRTI asks where the per-image technical metadata (ISO, aperture, shutter speed,
+   focal length, dates, file sizes) comes from:
+   1. **the photos**, read with `exiftool`. The result also refreshes the dataset's saved
+      `<Site>/exif.json`, unless it has fewer records than the saved file (a folder missing from
+      the disk, say): then the file is kept and the log says so;
+   2. **the saved `<Site>/exif.json`**, which needs neither the photos nor `exiftool`, so the
+      graph can be rebuilt from the repository alone.
+
+   Either way the run's output folder keeps a copy of the EXIF it used (`<site>-exif.json`).
 2. **Dataset + photo triples** — `construct-dataset.sparql` reads the EXIF JSON and
    `dataset-config.csv` (figure, sector, acquisition dates and, when filled, publication data
    of each session) and builds the survey, equipment configuration, dataset and distribution
@@ -369,8 +388,10 @@ The survey scope in `dataset-config.csv` and `shared.ttl` is the full campaign: 
 
 This repository ships, for each of the 24 sessions, RelightLab's `info.json` and the plugin's
 `*-ptm.json` (in `02-datasets/Rupe Magna/<figure>/<session>/ptm/`), and the knowledge graph of
-every run in `03-outputs/knowledge-graph/`. The photos are not in the repository: to regenerate
-the graph, download the zips from Zenodo and put each session's JPEGs next to its `ptm/` folder,
+every run in `03-outputs/knowledge-graph/`. The photos are not in the repository, but their EXIF
+metadata is: `02-datasets/Rupe Magna/exif.json` (1,149 records), so *Generate KG* rebuilds the
+graph without them (option 2 of the EXIF question). To read the photos again, download the zips
+from Zenodo and put each session's JPEGs next to its `ptm/` folder,
 in `jpg-export/` when they were developed from RAW, or in `jpg/` for the JPEG-only sessions
 (RTI-03, RTI-12, RTI-15, RTI-16, RTI-24). semRTI reads the folder name to know whether a
 session has RAF files.
@@ -395,6 +416,7 @@ citation, kept in sync with the DOI of the latest Zenodo release.
 
 | File | Purpose |
 |---|---|
+| [semRTI.command](semRTI.command) | Double-click launcher for the menu on macOS (runs `python3 01-pipeline/semRTI.py`) |
 | [LICENSE](LICENSE) | Licence terms (CC BY 4.0) |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to contribute |
 | [MAINTAINERS.md](MAINTAINERS.md) | Ownership and roles (Champion, deputy) |

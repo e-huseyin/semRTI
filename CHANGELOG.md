@@ -50,6 +50,22 @@ are the log names in `04-logs/knowledge-graph/`.
   - Expected SHACL violations with the iter11 shapes, until iter12: `DatasetShape` (19 datasets
     now have 4 distributions, max 3 allowed) and `DistributionShape` (the 24 zips have no
     `schema:numberOfItems` and `application/zip` is not an allowed format).
+- **2026-12-21 · P18 (part)** — *Generate KG* asks where the EXIF metadata comes from: (1) the
+  photos, read with exiftool, as before; or (2) the dataset's saved export
+  `02-datasets/<site>/exif.json`, which needs neither the photos nor exiftool, so the graph can be
+  rebuilt from the repository. Reading the photos refreshes `exif.json`, unless the new read has
+  fewer records than the saved file (then it is kept and the log warns). The prerequisite check
+  asks for exiftool only with option 1, the log records the EXIF source, and the run's output
+  folder keeps its copy of the EXIF as before. Added `02-datasets/Rupe Magna/exif.json`: the
+  1,149 records exported by run `2026-12-20_18-50-49_Rupe_Magna` (byte-identical to the export of
+  `2026-12-21_15-07-55_Rupe_Magna`). README updated.
+  - Checked with a test build (no photos, with reasoning): the graph built from `exif.json` is
+    identical, triple by triple, to the graph of run `2026-12-20_18-50-49_Rupe_Magna`, built from
+    the photos (148,588 triples).
+- **2026-12-21** — `semRTI.command`, a double-click launcher for macOS: from the Finder it opens
+  Terminal, runs `python3 01-pipeline/semRTI.py` from its own folder (wherever semRTI is) and keeps
+  the window open at the end. It says so if `python3` is missing. README: Quick Start and
+  repository contents.
 
 ### Changed
 
