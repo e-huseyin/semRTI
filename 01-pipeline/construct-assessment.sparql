@@ -1,0 +1,297 @@
+# ╔════════════════════════════════════════════════════════════════════════╗
+# ║ construct-assessment.sparql  ·  focus mode + quality assessment        ║
+# ╠════════════════════════════════════════════════════════════════════════╣
+# ║ SPARQL Anything CONSTRUCT — one assessment per row of                  ║
+# ║ dataset-config.csv, i.e. for every acquisition session, with or        ║
+# ║ without published photos.                                              ║
+# ║                                                                        ║
+# ║ SECTION MAP                                                            ║
+# ║   1 · Prefixes                                                         ║
+# ║   2 · CONSTRUCT — output graph shape                                   ║
+# ║   3 · WHERE — session CSV · photo check · values · URIs · labels       ║
+# ╚════════════════════════════════════════════════════════════════════════╝
+#
+# ODP (CHS-ODP): Survey -> hasInterpretation -> Interpretation
+#        (basedOn the ObservationCollection, carried out by the analyst,
+#        dct:description = the analyst's note) -> supports -> Claim
+#        (crm:P2_has_type = the quality tier).
+#   The Interpretation is typed rpm-rti:quality-assessment, so it is not
+#   mistaken for an archaeological interpretation of the figure (P14).
+#   Observation side: the focus mode is a category, not a quantity, so it is
+#   a type of the survey's EquipmentConfiguration (crm:P2_has_type
+#   rpm-rti:focus-mode-mf | -af-s | -af-c), next to its four exposure
+#   measurements (a-dd:Measurement ⊑ crm:E54_Dimension), which stay four.
+# Every link is written in both directions (hasInterpretation /
+# isInterpretationOf, basedOn / isBasisFor, supports / isSupportedBy), as the
+# other templates do for hasMember, so the graph is complete without reasoning.
+#
+# Sessions WITHOUT photos in the dataset (for example rejected acquisitions):
+# construct-dataset.sparql builds a survey only from EXIF, so for them this
+# template also builds the survey itself — figure, dates, photographer,
+# equipment and the four exposure measurements, read from the optional
+# dataset-config.csv columns iso, fNumber, exposureTime, focalLength. Those
+# columns are ignored for sessions that have photos (EXIF wins), so the two
+# sources never give one measurement two values. Such a survey has no
+# ObservationCollection: there are no photos to collect.
+#
+# INPUT: CSV_LOCATION_PLACEHOLDER · EXIF_LOCATION_PLACEHOLDER (semRTI.py).
+# All session data comes from dataset-config.csv: this file holds only the
+# mapping rules, no project data. The meaning of each focus-mode and tier
+# value (crm:E55_Type, grouped by crm:P127_has_broader_term) lives in
+# shared.ttl (section 5) until the profile declares it.
+
+# ════════════════════════════════════════════════════════════════════════
+# 1 · PREFIXES
+# ════════════════════════════════════════════════════════════════════════
+PREFIX fx:     <http://sparql.xyz/facade-x/ns/>
+PREFIX xyz:    <http://sparql.xyz/facade-x/data/>
+PREFIX rdf:    <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX rdfs:   <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX owl:    <http://www.w3.org/2002/07/owl#>
+PREFIX xsd:    <http://www.w3.org/2001/XMLSchema#>
+PREFIX dct:    <http://purl.org/dc/terms/>
+PREFIX a-cd:   <https://w3id.org/arco/ontology/context-description/>
+PREFIX a-dd:   <https://w3id.org/arco/ontology/denotative-description/>
+PREFIX chs:    <http://www.ontologydesignpatterns.org/cp/owl/culturalheritagesurvey.owl#>
+PREFIX core:   <https://w3id.org/arco/ontology/core/>
+PREFIX muapit: <https://w3id.org/italia/onto/MU/>
+PREFIX roapit: <https://w3id.org/italia/onto/RO/>
+PREFIX tiapit: <https://w3id.org/italia/onto/TI/>
+PREFIX crm:    <http://www.cidoc-crm.org/cidoc-crm/>
+PREFIX crmdig: <http://www.cidoc-crm.org/extensions/CRMdig/>
+
+PREFIX rpm-rti: <https://w3id.org/rupemagna-rti/ontology#>
+
+# ════════════════════════════════════════════════════════════════════════
+# 2 · CONSTRUCT  ·  output graph shape
+# ════════════════════════════════════════════════════════════════════════
+CONSTRUCT {
+
+  ### A · Every session ##################################################
+
+  ### Focus mode  [observation side: a type (E55) of the
+  ### EquipmentConfiguration — a category, not a measurement] ###
+  ?econfURI crm:P2_has_type ?focusTypeURI .
+
+  ### Analyst role-in-context  [same IRI and triples as in
+  ### construct-provenance.sparql, so for processed sessions it merges] ###
+  ?roleAnalystURI
+    a owl:NamedIndividual, core:AgentRole ;
+    core:hasAgent rpm-rti:agent-huseyin-erdogan ;
+    roapit:withRole rpm-rti:role-analyst .
+
+  ### Interpretation  [chs:Interpretation ⊑ crmsci:S6_Data_Evaluation:
+  ### the analyst's assessment of the acquisition and its processing] ###
+  ?surveyURI chs:hasInterpretation ?interpURI .
+  ?interpURI
+    a owl:NamedIndividual, chs:Interpretation ;
+    crm:P2_has_type rpm-rti:quality-assessment ;
+    chs:isInterpretationOf ?surveyURI ;
+    chs:basedOn ?ocollURI ;
+    core:hasAgentRole ?roleAnalystURI ;
+    crm:P14_carried_out_by rpm-rti:agent-huseyin-erdogan ;
+    dct:description ?assessmentNote ;
+    chs:supports ?claimURI ;
+    rdfs:label ?labelInterp .
+  ?ocollURI chs:isBasisFor ?interpURI .
+
+  ### Claim  [the quality tier the interpretation supports] ###
+  ?claimURI
+    a owl:NamedIndividual, chs:Claim ;
+    chs:isSupportedBy ?interpURI ;
+    crm:P2_has_type ?tierURI ;
+    rdfs:label ?labelClaim .
+
+  ### B · Sessions without photos only (all ?nb* variables unbound otherwise)
+
+  rpm-rti:project-rupe-magna chs:hasSurvey ?nbSurveyURI .
+
+  ?nbRolePhotoURI
+    a owl:NamedIndividual, core:AgentRole ;
+    core:hasAgent rpm-rti:agent-huseyin-erdogan ;
+    roapit:withRole rpm-rti:role-photographer .
+
+  ?nbMeasIsoURI
+    a owl:NamedIndividual, a-dd:Measurement ;
+    a-dd:measurementType rpm-rti:mtype-iso ;
+    muapit:hasMeasurementUnit rpm-rti:unit-iso-sensitivity ;
+    muapit:value ?isoVal ;
+    rdfs:label ?labelIso .
+
+  ?nbMeasApertureURI
+    a owl:NamedIndividual, a-dd:Measurement ;
+    a-dd:measurementType rpm-rti:mtype-f-number ;
+    muapit:hasMeasurementUnit rpm-rti:unit-f-stop ;
+    muapit:value ?fNumberVal ;
+    rdfs:label ?labelAperture .
+
+  ?nbMeasShutterURI
+    a owl:NamedIndividual, a-dd:Measurement ;
+    a-dd:measurementType rpm-rti:mtype-exposure-time ;
+    muapit:hasMeasurementUnit rpm-rti:unit-second ;
+    muapit:value ?exposureTimeDec ;
+    rdfs:label ?labelShutter .
+
+  ?nbMeasFocalURI
+    a owl:NamedIndividual, a-dd:Measurement ;
+    a-dd:measurementType rpm-rti:mtype-focal-length ;
+    muapit:hasMeasurementUnit rpm-rti:unit-millimetre ;
+    muapit:value ?focalLengthDec ;
+    rdfs:label ?labelFocal .
+
+  ?nbEconfURI
+    a owl:NamedIndividual, chs:EquipmentConfiguration ;
+    chs:usesEquipment rpm-rti:equip-rti-dome, rpm-rti:equip-fujifilm-xs20 ;
+    chs:isEquipmentConfigurationOf ?nbSurveyURI ;
+    a-dd:hasMeasurement
+      ?nbMeasIsoURI, ?nbMeasApertureURI, ?nbMeasShutterURI, ?nbMeasFocalURI ;
+    rdfs:label ?labelEconf .
+
+  ?nbScopeURI
+    a owl:NamedIndividual, tiapit:TimeInterval, chs:TemporalScope ;
+    tiapit:startTime ?startDate ;
+    tiapit:endTime   ?endDate ;
+    rdfs:label ?labelScope .
+
+  ?nbSurveyURI
+    a owl:NamedIndividual, chs:CulturalHeritageSurvey, rpm-rti:RTISurvey ;
+    chs:usesEquipmentConfiguration ?nbEconfURI ;
+    a-cd:isSurveyOn ?figURI, rpm-rti:site-rupe-magna ;
+    core:hasAgentRole ?nbRolePhotoURI ;
+    crm:P14_carried_out_by rpm-rti:agent-huseyin-erdogan ;
+    chs:hasTemporalScope ?nbScopeURI ;
+    crm:P4_has_time-span ?nbScopeURI ;
+    chs:useMethod rpm-rti:method-rti ;
+    crm:P32_used_general_technique rpm-rti:tech-rti ;
+    crmdig:L1_digitized ?figURI ;
+    crm:P16_used_specific_object rpm-rti:equip-rti-dome, rpm-rti:equip-fujifilm-xs20 ;
+    chs:isSurveyOf rpm-rti:project-rupe-magna ;
+    rdfs:label ?labelSurvey .
+}
+
+# ════════════════════════════════════════════════════════════════════════
+# 3 · WHERE  ·  query logic (data → variables)
+# ════════════════════════════════════════════════════════════════════════
+WHERE {
+
+  ##########################################################################
+  # Session metadata — dataset-config.csv (one row per session).
+  # Columns used here: sessionID, figureID, sector, figureName, startDate,
+  # endDate, focusMode, qualityTier, assessmentNote; and, for sessions
+  # without photos, iso, fNumber, exposureTime (e.g. 1/20), focalLength (mm).
+  # An empty cell gives no triple.
+  ##########################################################################
+  SERVICE <x-sparql-anything:location=CSV_LOCATION_PLACEHOLDER,csv.headers=true> {
+    ?csvRoot a fx:root ;
+             ?csvIdx ?csvRow .
+    ?csvRow
+      xyz:sessionID  ?sessionID ;
+      xyz:figureID   ?figureID ;
+      xyz:sector     ?sector ;
+      xyz:figureName ?figureName ;
+      xyz:startDate  ?startDateStr ;
+      xyz:endDate    ?endDateStr .
+    OPTIONAL { ?csvRow xyz:focusMode      ?focusModeStr }
+    OPTIONAL { ?csvRow xyz:qualityTier    ?qualityTierStr }
+    OPTIONAL { ?csvRow xyz:assessmentNote ?assessmentNoteStr }
+    OPTIONAL { ?csvRow xyz:iso            ?isoStr }
+    OPTIONAL { ?csvRow xyz:fNumber        ?fNumberStr }
+    OPTIONAL { ?csvRow xyz:exposureTime   ?exposureTimeStr }
+    OPTIONAL { ?csvRow xyz:focalLength    ?focalLengthStr }
+  }
+
+  ##########################################################################
+  # Does the session have photos?  Same session-from-path rule as
+  # construct-dataset.sparql (…/<figure>/<session>/jpg-export*|jpg/…).
+  ##########################################################################
+  OPTIONAL {
+    SELECT DISTINCT ?sessionID (true AS ?hasPhotos) WHERE {
+      SERVICE <x-sparql-anything:EXIF_LOCATION_PLACEHOLDER> {
+        ?exRoot a fx:root ; ?exIdx ?exItem .
+        ?exItem xyz:SourceFile ?exPath .
+      }
+      FILTER(REGEX(?exPath, "/(jpg-export[^/]*|jpg)/"))
+      BIND(REPLACE(?exPath, ".*/([^/]+)/([^/]+)/(jpg-export[^/]*|jpg)/.*", "$2") AS ?sessionID)
+    }
+  }
+  BIND(COALESCE(?hasPhotos, false) AS ?photos)
+
+  ##########################################################################
+  # Values
+  ##########################################################################
+  BIND(IF(STRLEN(COALESCE(?focusModeStr, "")) > 0, ?focusModeStr, ?_undef) AS ?focusMode)
+  BIND(IF(STRLEN(COALESCE(?assessmentNoteStr, "")) > 0,
+       STRLANG(?assessmentNoteStr, "en"), ?_undef) AS ?assessmentNote)
+  BIND(IF(STRLEN(COALESCE(?qualityTierStr, "")) > 0, ?qualityTierStr, ?_undef) AS ?qualityTier)
+  BIND(xsd:date(?startDateStr) AS ?startDate)
+  BIND(xsd:date(?endDateStr)   AS ?endDate)
+  # Exposure parameters: only for sessions without photos.
+  BIND(IF(!?photos && STRLEN(COALESCE(?isoStr, "")) > 0,
+       xsd:integer(?isoStr), ?_undef) AS ?isoVal)
+  BIND(IF(!?photos && STRLEN(COALESCE(?fNumberStr, "")) > 0,
+       xsd:decimal(?fNumberStr), ?_undef) AS ?fNumberVal)
+  BIND(IF(!?photos && STRLEN(COALESCE(?exposureTimeStr, "")) > 0,
+       IF(CONTAINS(?exposureTimeStr, "/"),
+          xsd:decimal(STRBEFORE(?exposureTimeStr, "/")) /
+          xsd:decimal(STRAFTER(?exposureTimeStr, "/")),
+          xsd:decimal(?exposureTimeStr)),
+       ?_undef) AS ?exposureTimeDec)
+  BIND(IF(!?photos && STRLEN(COALESCE(?focalLengthStr, "")) > 0,
+       xsd:decimal(?focalLengthStr), ?_undef) AS ?focalLengthDec)
+
+  ##########################################################################
+  # URI construction  (same patterns as construct-dataset.sparql and
+  # construct-provenance.sparql, so the triples join the same nodes)
+  ##########################################################################
+  BIND(IRI(CONCAT("https://w3id.org/rupemagna-rti/ontology#survey-",
+       ?sessionID)) AS ?surveyURI)
+  BIND(IRI(CONCAT("https://w3id.org/rupemagna-rti/ontology#econf-",
+       ?sessionID)) AS ?econfURI)
+  BIND(IF(?photos, IRI(CONCAT("https://w3id.org/rupemagna-rti/ontology#ocoll-",
+       ?sessionID)), ?_undef) AS ?ocollURI)
+  BIND(IF(BOUND(?focusMode), IRI(CONCAT("https://w3id.org/rupemagna-rti/ontology#focus-mode-",
+       LCASE(?focusMode))), ?_undef) AS ?focusTypeURI)
+  BIND(IRI(CONCAT("https://w3id.org/rupemagna-rti/ontology#role-",
+       ?sessionID, "-analyst")) AS ?roleAnalystURI)
+  BIND(IF(BOUND(?qualityTier) || BOUND(?assessmentNote),
+       IRI(CONCAT("https://w3id.org/rupemagna-rti/ontology#interp-",
+       ?sessionID, "-quality")), ?_undef) AS ?interpURI)
+  BIND(IF(BOUND(?qualityTier), IRI(CONCAT("https://w3id.org/rupemagna-rti/ontology#claim-",
+       ?sessionID, "-quality-tier")), ?_undef) AS ?claimURI)
+  BIND(IF(BOUND(?qualityTier), IRI(CONCAT("https://w3id.org/rupemagna-rti/ontology#tier-",
+       LCASE(?qualityTier))), ?_undef) AS ?tierURI)
+  BIND(IRI(CONCAT("https://w3id.org/rupemagna-rti/ontology#fig-",
+       ?figureID)) AS ?figURI)
+  # Sessions without photos only:
+  BIND(IF(!?photos, ?surveyURI, ?_undef) AS ?nbSurveyURI)
+  BIND(IF(!?photos, ?econfURI, ?_undef) AS ?nbEconfURI)
+  BIND(IF(!?photos, IRI(CONCAT("https://w3id.org/rupemagna-rti/ontology#scope-",
+       ?sessionID, "-time")), ?_undef) AS ?nbScopeURI)
+  BIND(IF(!?photos, IRI(CONCAT("https://w3id.org/rupemagna-rti/ontology#role-",
+       ?sessionID, "-photographer")), ?_undef) AS ?nbRolePhotoURI)
+  BIND(IF(BOUND(?isoVal), IRI(CONCAT("https://w3id.org/rupemagna-rti/ontology#meas-",
+       ?sessionID, "-iso")), ?_undef) AS ?nbMeasIsoURI)
+  BIND(IF(BOUND(?fNumberVal), IRI(CONCAT("https://w3id.org/rupemagna-rti/ontology#meas-",
+       ?sessionID, "-aperture")), ?_undef) AS ?nbMeasApertureURI)
+  BIND(IF(BOUND(?exposureTimeDec), IRI(CONCAT("https://w3id.org/rupemagna-rti/ontology#meas-",
+       ?sessionID, "-shutter-speed")), ?_undef) AS ?nbMeasShutterURI)
+  BIND(IF(BOUND(?focalLengthDec), IRI(CONCAT("https://w3id.org/rupemagna-rti/ontology#meas-",
+       ?sessionID, "-focal-length")), ?_undef) AS ?nbMeasFocalURI)
+
+  ##########################################################################
+  # Labels  (survey, scope, equipment and exposure labels: same wording as
+  # construct-dataset.sparql)
+  ##########################################################################
+  BIND(STRLANG(CONCAT("Quality assessment — ", ?sessionID), "en") AS ?labelInterp)
+  BIND(STRLANG(CONCAT("Quality tier: ", ?qualityTier, " — ", ?sessionID), "en") AS ?labelClaim)
+  BIND(STRLANG(CONCAT("ISO sensitivity — ", ?sessionID), "en") AS ?labelIso)
+  BIND(STRLANG(CONCAT("Aperture — ", ?sessionID), "en") AS ?labelAperture)
+  BIND(STRLANG(CONCAT("Shutter speed — ", ?sessionID), "en") AS ?labelShutter)
+  BIND(STRLANG(CONCAT("Focal length — ", ?sessionID), "en") AS ?labelFocal)
+  BIND(STRLANG(CONCAT("Equipment Configuration — ", ?figureID, ", ",
+       ?sessionID, ", Rupe Magna"), "en") AS ?labelEconf)
+  BIND(STRLANG(CONCAT("RTI Survey acquisition period — ", ?sessionID), "en") AS ?labelScope)
+  BIND(STRLANG(CONCAT("RTI Survey — ", ?figureName, " (", ?figureID,
+       "), Sector ", ?sector, ", ", ?sessionID, ", Rupe Magna"),
+       "en") AS ?labelSurvey)
+}

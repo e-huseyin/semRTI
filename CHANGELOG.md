@@ -66,6 +66,52 @@ are the log names in `04-logs/knowledge-graph/`.
   Terminal, runs `python3 01-pipeline/semRTI.py` from its own folder (wherever semRTI is) and keeps
   the window open at the end. It says so if `python3` is missing. README: Quick Start and
   repository contents.
+- **2026-12-21 · P5** — The field register enters the knowledge graph. `dataset-config.csv` gets
+  the assessment columns `focusMode` (MF, AF-S, AF-C), `qualityTier` (Gold, Silver, Usable,
+  Rejected) and `assessmentNote` (the analyst's note, revised in English) for all 40 sessions,
+  and the exposure columns `iso`, `fNumber`, `exposureTime`, `focalLength`, filled only for the
+  16 rejected sessions, which have no photos in the dataset (EXIF stays the source when there
+  are photos).
+- **2026-12-21 · P5** — New template `construct-assessment.sparql` (step F of *Generate KG*). For
+  every session: the focus mode as a type of the equipment configuration (`crm:P2_has_type`
+  `focus-mode-mf`, `-af-s` or `-af-c`: a category, so a `crm:E55_Type`, while the four exposure
+  values stay `a-dd:Measurement`s, i.e. `crm:E54_Dimension`s); a `chs:Interpretation`
+  `interp-{session}-quality` typed `quality-assessment` (based on the observation collection,
+  carried out by the analyst, the note as `dct:description`) that supports a `chs:Claim`
+  `claim-{session}-quality-tier` typed `tier-gold`, `tier-silver`, `tier-usable` or
+  `tier-rejected`; links in both directions. For sessions without photos it also builds the survey
+  (figure, time span, photographer, equipment configuration with ISO, aperture, shutter speed and
+  focal length from the CSV), with no observation collection. `semRTI.py` runs it, logs the
+  number of assessments and of surveys without photos, and warns about a type (tier, focus mode)
+  with no description; interpretations and claims get their own `ASSESSMENTS` section in the
+  output.
+  - Checked on run `2026-12-21_15-07-55_Rupe_Magna`: 151,200 triples (148,588 on
+    `2026-12-20_18-50-49_Rupe_Magna`); 40 surveys, 24 of them with photos; 40 interpretations
+    typed `quality-assessment`, 40 claims (Gold 11, Silver 6, Usable 7, Rejected 16); focus mode
+    MF 27, AF-C 7, AF-S 6; every equipment configuration has 4 measurements and 1 focus mode.
+    Identical, triple by triple, to a test build of the same code from the 2026-12-20 EXIF
+    export, and the EXIF export is identical to that run's. After merging with the saved-EXIF
+    option (P18), the same graph also comes, triple by triple, from `exif.json` without the
+    photos.
+  - Competency questions of iter11 (KG + ontology, as the portal loads them): 27 of 28 return
+    rows (26 before): chsodp6 0 → 40, its `observationLabel` column empty because the
+    interpretation is based on the observation collection, not on single frames; D2 and
+    chsodp8 97 → 161 (the 16 new surveys × 4 parameters); A1, A2, C1, D1, F4, F5, chsodp1,
+    chsodp2, chsodp4, chsodp5 grow with the 16 new surveys.
+  - SHACL with the iter11 shapes (KG + ontology, all 54 shapes, no sampling): 35 of 54 pass
+    (37 on the 2026-12-20 run). Expected, until iter12: `CulturalHeritageSurveyShape` asks for
+    exactly one observation collection, so the 16 surveys without photos fail it (16
+    violations; the survey shapes already failed on `isSurveyOn`, now 40 instead of 24).
+    Found: `CulturalHeritageProjectShape` caps `chs:hasSurvey` at 24 (`sh:maxCount 24`, marked
+    "TODO 24 surveys"), so the project with all 40 surveys fails it, with its copy in the
+    automatic shapes. `EquipmentConfigurationShape` still passes (four measurements, one per
+    type): the focus mode is a type, not a fifth measurement. iter11 has no shapes for
+    `chs:Interpretation` or `chs:Claim`.
+- **2026-12-21 · P5** — `shared.ttl` section 5: the `crm:E55_Type`s `focus-mode` (with
+  `focus-mode-mf`, `-af-s`, `-af-c`), `interpretation-type` (with `quality-assessment`) and
+  `quality-tier` (with `tier-gold`, `-silver`, `-usable`, `-rejected`), each value linked to its
+  group by `crm:P127_has_broader_term` and described. Temporary: they belong in the application
+  profile (iter12), after which this section goes.
 
 ### Changed
 
@@ -112,6 +158,9 @@ are the log names in `04-logs/knowledge-graph/`.
 
 ### Fixed
 
+- **2026-12-20** — README: the link to the ontology repository uses its new name,
+  [`rti_survey-ap`](https://codeberg.org/infinity-project/rti_survey-ap) (it was
+  `rupe-magna-rti-ontology`).
 - **2026-12-09 · P4** — Session dates in the KG: each survey's `tiapit:TimeInterval` now spans its
   real acquisition day, and `dct:issued` holds the publication date (`issued` column) instead of
   the acquisition start, as `dct:issued` means formal issuance.
@@ -134,6 +183,16 @@ are the log names in `04-logs/knowledge-graph/`.
     questions B1 1,221 → 1,149 rows (one per observation), B2 933 → 909 (one per RAF), E1
     5,271 → 5,265 (one per measurement). Apart from these renamed IRIs, the only triples that
     differ from the 22/07 KG are the P4 changes above.
+
+### Removed
+
+- **2026-12-21 · P5** — `04-logs/datasets-observation.csv`, the field register, which the
+  pipeline never read. Its quality tier, focus mode and observations are now in
+  `01-pipeline/dataset-config.csv` (`qualityTier`, `focusMode`, `assessmentNote`, the note revised
+  in English), and its exposure values for the 16 rejected sessions in the `iso`, `fNumber`,
+  `exposureTime` and `focalLength` columns; sector, figure and dates were already there (P4).
+  Its `RAW` column is not carried over: for the published sessions semRTI reads it from the folder
+  layout (`jpg-export/` or `jpg/`).
 
 ## [1.0.1] - 2026-06-26
 

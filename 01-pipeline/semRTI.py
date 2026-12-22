@@ -50,6 +50,7 @@ TEMPLATE_DATASET    = os.path.join(SCRIPT_DIR, 'construct-dataset.sparql')
 TEMPLATE_PHOTOS     = os.path.join(SCRIPT_DIR, 'construct-photos.sparql')
 TEMPLATE_RTI        = os.path.join(SCRIPT_DIR, 'construct-rti.sparql')
 TEMPLATE_PROVENANCE = os.path.join(SCRIPT_DIR, 'construct-provenance.sparql')
+TEMPLATE_ASSESSMENT = os.path.join(SCRIPT_DIR, 'construct-assessment.sparql')
 ONTOLOGY_TTL        = os.path.join(SCRIPT_DIR, 'rupemagna-rti-ontology.ttl')
 KG_DATASET_CSV      = os.path.join(SCRIPT_DIR, 'dataset-config.csv')
 KG_SHARED_TTL       = os.path.join(SCRIPT_DIR, 'shared.ttl')
@@ -685,6 +686,49 @@ def _kg_step4_section_d(exif_json, output_d, extra, logger):
     return ok
 
 
+def _kg_section_f(exif_json, output_f, extra, logger):
+    """Assessment triples from dataset-config.csv (construct-assessment.sparql):
+    for every session the focus mode, the analyst's chs:Interpretation and the
+    chs:Claim with its quality tier; for sessions without photos also the survey
+    itself with the exposure values from the CSV. The EXIF export is passed in
+    only to tell which sessions have photos."""
+    if not os.path.exists(KG_DATASET_CSV):
+        logger.error(f"dataset-config.csv not found: {KG_DATASET_CSV}"); return False
+    ok = _run_construct(TEMPLATE_ASSESSMENT, {
+        'EXIF_LOCATION_PLACEHOLDER': _to_file_uri(exif_json),
+        'CSV_LOCATION_PLACEHOLDER':  _to_file_uri(KG_DATASET_CSV),
+        **extra,
+    }, output_f, logger)
+    if ok:
+        logger.info(f"Assessment triples → {output_f}")
+    return ok
+
+
+def _kg_check_assessment(g, logger):
+    """Count what the assessment step added to the merged graph and warn about
+    any type (quality tier, focus mode, interpretation type) used in the data
+    but described nowhere (no rdfs:label in shared.ttl) — e.g. a typo in the
+    qualityTier or focusMode column of dataset-config.csv.
+    Returns (interpretations, surveys_without_photos)."""
+    import rdflib
+    CHS = rdflib.Namespace('http://www.ontologydesignpatterns.org/cp/owl/culturalheritagesurvey.owl#')
+    CRM = rdflib.Namespace('http://www.cidoc-crm.org/cidoc-crm/')
+    RDF, RDFS = rdflib.RDF, rdflib.RDFS
+    interps = set(g.subjects(RDF.type, CHS.Interpretation))
+    surveys = set(g.subjects(RDF.type, CHS.CulturalHeritageSurvey))
+    no_photos = [s for s in surveys if (s, CHS.hasObservationCollection, None) not in g]
+    typed = set()
+    for cls in (CHS.Claim, CHS.EquipmentConfiguration, CHS.Interpretation):
+        typed |= {o for x in g.subjects(RDF.type, cls) for o in g.objects(x, CRM.P2_has_type)}
+    for term in sorted(typed):
+        if (term, RDFS.label, None) not in g:
+            logger.warning(f"type {term} has no description (rdfs:label) — check the "
+                           f"qualityTier / focusMode columns of dataset-config.csv and shared.ttl")
+    logger.info(f"Assessment: {len(interps)} interpretation(s), "
+                f"{len(no_photos)} survey(s) without photos")
+    return len(interps), len(no_photos)
+
+
 def _kg_section_e(datasets_dir, extra, logger):
     """Build all RTI provenance triples from the per-dataset provenance JSONs via
     construct-rti.sparql (SPARQL Anything). Returns (rdflib.Graph, dataset_count).
@@ -762,7 +806,7 @@ def _kg_section_e(datasets_dir, extra, logger):
 # class never drops a triple — it just shows up under OTHER until mapped here.
 _CAT_ORDER = [
     "PROJECT", "SITE & FIGURES", "PEOPLE", "EQUIPMENT", "SURVEYS",
-    "OBSERVATIONS", "MEASUREMENTS", "MEDIA & RESULTS", "DATASETS",
+    "OBSERVATIONS", "ASSESSMENTS", "MEASUREMENTS", "MEDIA & RESULTS", "DATASETS",
     "VOCABULARY", "OTHER",
 ]
 _CAT_CLASSES = {
@@ -772,10 +816,11 @@ _CAT_CLASSES = {
     "EQUIPMENT":       "chs:Hardware · chs:EquipmentConfiguration",
     "SURVEYS":         "chs:CulturalHeritageSurvey",
     "OBSERVATIONS":    "chs:ObservationCollection · chs:Observation",
+    "ASSESSMENTS":     "chs:Interpretation · chs:Claim",
     "MEASUREMENTS":    "a-dd:MeasurementCollection · a-dd:Measurement",
     "MEDIA & RESULTS": "a-cd:PhotographicDocumentation · chs:Result",
     "DATASETS":        "dcat:DatasetSeries · dcat:Dataset · dcat:Distribution",
-    "VOCABULARY":      "a-dd:MeasurementType · muapit:MeasurementUnit · chs:Method",
+    "VOCABULARY":      "a-dd:MeasurementType · muapit:MeasurementUnit · chs:Method · crm:E55_Type",
     "OTHER":           "any individual not matched above",
 }
 _CAT_NS = {
@@ -788,6 +833,7 @@ _CAT_NS = {
     "acd":  "https://w3id.org/arco/ontology/context-description/",
     "mua":  "http://www.ontologydesignpatterns.org/ont/dul/muapit.owl#",
     "geos": "http://www.opengis.net/ont/geosparql#",
+    "crm":  "http://www.cidoc-crm.org/cidoc-crm/",
 }
 # First matching rdf:type wins, so a subject with several types (e.g. a
 # dcat:Distribution that is also a chs:Result) lands in exactly one category.
@@ -808,11 +854,14 @@ _CATEGORY_PRIORITY = [
     (_CAT_NS["chs"]  + "CulturalHeritageSurvey",    "SURVEYS"),
     (_CAT_NS["chs"]  + "ObservationCollection",     "OBSERVATIONS"),
     (_CAT_NS["chs"]  + "Observation",               "OBSERVATIONS"),
+    (_CAT_NS["chs"]  + "Interpretation",            "ASSESSMENTS"),
+    (_CAT_NS["chs"]  + "Claim",                     "ASSESSMENTS"),
     (_CAT_NS["add"]  + "MeasurementCollection",     "MEASUREMENTS"),
     (_CAT_NS["add"]  + "Measurement",               "MEASUREMENTS"),
     (_CAT_NS["add"]  + "MeasurementType",           "VOCABULARY"),
     (_CAT_NS["mua"]  + "MeasurementUnit",           "VOCABULARY"),
     (_CAT_NS["chs"]  + "Method",                    "VOCABULARY"),
+    (_CAT_NS["crm"]  + "E55_Type",                  "VOCABULARY"),
 ]
 
 
@@ -939,7 +988,7 @@ def _kg_apply_reasoning(g, logger, ontology_path=ONTOLOGY_TTL):
 
 def _kg_build_final(dataset_dir, site_name, meta, logger, apply_reasoning=False,
                      ontology_path=ONTOLOGY_TTL, run_id='', exif_source='images'):
-    """Build a single final Knowledge Graph TTL: EXIF → dataset + photo triples
+    """Build a single final Knowledge Graph TTL: EXIF → dataset + photo + assessment triples
     (SPARQL Anything) + RTI provenance (provenance JSON) + shared.ttl, merged in
     memory with rdflib and written once. No intermediate triple files; no JPG
     stamping (that is a separate menu item). If apply_reasoning is True, an
@@ -956,6 +1005,7 @@ def _kg_build_final(dataset_dir, site_name, meta, logger, apply_reasoning=False,
     final_ttl = os.path.join(out_dir, f'{safe_site}-knowledge-graph.ttl')
     tmp_c     = os.path.join(SCRIPT_DIR, '_tmp-section-c.ttl')
     tmp_d     = os.path.join(SCRIPT_DIR, '_tmp-section-d.ttl')
+    tmp_f     = os.path.join(SCRIPT_DIR, '_tmp-section-f.ttl')
     total_steps = 5 if apply_reasoning else 4
 
     sep = "=" * 55
@@ -974,19 +1024,22 @@ def _kg_build_final(dataset_dir, site_name, meta, logger, apply_reasoning=False,
     if n == 0:
         raise RuntimeError("knowledge-graph build failed: no EXIF records")
 
-    print(f"\n[2/{total_steps}] Generating dataset + photo triples (SPARQL Anything)...")
-    logger.info("=== Dataset + photo triples ===")
+    print(f"\n[2/{total_steps}] Generating dataset + photo + assessment triples (SPARQL Anything)...")
+    logger.info("=== Dataset + photo + assessment triples ===")
     # Personal-metadata injection: the licence IRI is the only value carried by
     # the SPARQL templates; everything else (agent/site values) is added to the
     # static graph below. Sourced from enrich-metadata.json.
     extra = {'LICENSE_URL_PLACEHOLDER': meta.get('license_url', '')}
     ok_c = _kg_step3_section_c(exif_json, tmp_c, extra, logger)
     ok_d = _kg_step4_section_d(exif_json, tmp_d, extra, logger)
-    print(f"      → C: {'OK' if ok_c else 'FAILED'}   D: {'OK' if ok_d else 'FAILED'}")
-    if not (ok_c and ok_d):
-        # A partial graph (missing dataset/photo triples) must not be reported as success.
-        failed = [n for n, ok in (('dataset (C)', ok_c), ('photo (D)', ok_d)) if not ok]
-        for t in (tmp_c, tmp_d):
+    ok_f = _kg_section_f(exif_json, tmp_f, extra, logger)
+    print(f"      → C: {'OK' if ok_c else 'FAILED'}   D: {'OK' if ok_d else 'FAILED'}"
+          f"   F: {'OK' if ok_f else 'FAILED'}")
+    if not (ok_c and ok_d and ok_f):
+        # A partial graph (missing dataset/photo/assessment triples) must not be reported as success.
+        failed = [n for n, ok in (('dataset (C)', ok_c), ('photo (D)', ok_d),
+                                  ('assessment (F)', ok_f)) if not ok]
+        for t in (tmp_c, tmp_d, tmp_f):
             try:
                 os.remove(t)
             except OSError:
@@ -1008,7 +1061,7 @@ def _kg_build_final(dataset_dir, site_name, meta, logger, apply_reasoning=False,
                                           meta.get('license_url', ''))
         shared_text += "\n" + _metadata_ttl(meta)
         g.parse(data=shared_text, format='turtle')
-    for part in (tmp_c, tmp_d):
+    for part in (tmp_c, tmp_d, tmp_f):
         if os.path.exists(part):
             try:
                 g.parse(part, format='turtle')
@@ -1016,6 +1069,8 @@ def _kg_build_final(dataset_dir, site_name, meta, logger, apply_reasoning=False,
                 logger.warning(f"merge parse failed for {part}: {ex}")
     g += g_e
     print(f"      → {len(g)} triples")
+    n_interp, n_no_photos = _kg_check_assessment(g, logger)
+    print(f"      → {n_interp} assessment(s), {n_no_photos} survey(s) without photos")
 
     if apply_reasoning:
         print(f"\n[5/{total_steps}] Applying OWL-RL reasoning...")
@@ -1024,7 +1079,7 @@ def _kg_build_final(dataset_dir, site_name, meta, logger, apply_reasoning=False,
         print(f"      → +{added} entailed triples")
 
     _serialize_categorised(g, final_ttl)
-    for t in (tmp_c, tmp_d):
+    for t in (tmp_c, tmp_d, tmp_f):
         try:
             os.remove(t)
         except Exception:

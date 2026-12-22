@@ -1,0 +1,65 @@
+[15:07:55] INFO    Log: /Volumes/Seagate Basic/40-data/data-rupemagna/rupemagna-out/3DARCHEO/04-logs/knowledge-graph/2026-12-21_15-07-55_Rupe_Magna.log
+[15:07:55] INFO    Dataset: /Volumes/Seagate Basic/40-data/data-rupemagna/rupemagna-out/3DARCHEO/02-datasets/Rupe Magna
+[15:07:55] INFO    Site:    Rupe Magna
+[15:07:55] INFO    Output:  /Volumes/Seagate Basic/40-data/data-rupemagna/rupemagna-out/3DARCHEO/03-outputs/knowledge-graph/2026-12-21_15-07-55_Rupe_Magna
+[15:07:55] INFO    SPARQL Anything: sparql-anything-v1.3.0.jar
+[15:07:55] INFO    === EXIF export ===
+[15:08:16] INFO    EXIF export: 1149 records from 24 source folder(s) → /Volumes/Seagate Basic/40-data/data-rupemagna/rupemagna-out/3DARCHEO/03-outputs/knowledge-graph/2026-12-21_15-07-55_Rupe_Magna/rupe-magna-exif.json
+[15:08:16] INFO    === Dataset + photo + assessment triples ===
+[15:08:19] INFO    Dataset triples → /Volumes/Seagate Basic/40-data/data-rupemagna/rupemagna-out/3DARCHEO/01-pipeline/_tmp-section-c.ttl
+[15:08:21] INFO    Photo triples → /Volumes/Seagate Basic/40-data/data-rupemagna/rupemagna-out/3DARCHEO/01-pipeline/_tmp-section-d.ttl
+[15:08:22] INFO    Assessment triples → /Volumes/Seagate Basic/40-data/data-rupemagna/rupemagna-out/3DARCHEO/01-pipeline/_tmp-section-f.ttl
+[15:08:22] INFO    === RTI provenance ===
+[15:08:22] INFO    RTI provenance: F11/RTI-40/ptm (F11RTI40-ptm.json)
+[15:08:23] INFO    Process-chain provenance: F11/RTI-40/ptm (F11RTI40-ptm.json)
+[15:08:23] INFO    RTI provenance: F10/RTI-37/ptm (F10RTI37-ptm.json)
+[15:08:23] INFO    Process-chain provenance: F10/RTI-37/ptm (F10RTI37-ptm.json)
+[15:08:24] INFO    RTI provenance: F10/RTI-38/ptm (F10RTI38-ptm.json)
+[15:08:24] INFO    Process-chain provenance: F10/RTI-38/ptm (F10RTI38-ptm.json)
+[15:08:25] INFO    RTI provenance: F03/RTI-15/ptm (F03RTI15-ptm.json)
+[15:08:25] INFO    Process-chain provenance: F03/RTI-15/ptm (F03RTI15-ptm.json)
+[15:08:25] INFO    RTI provenance: F03/RTI-17/ptm (F03RTI17-ptm.json)
+[15:08:26] INFO    Process-chain provenance: F03/RTI-17/ptm (F03RTI17-ptm.json)
+[15:08:26] INFO    RTI provenance: F03/RTI-16/ptm (F03RTI16-ptm.json)
+[15:08:27] INFO    Process-chain provenance: F03/RTI-16/ptm (F03RTI16-ptm.json)
+[15:08:27] INFO    RTI provenance: F03/RTI-18/ptm (F03RTI18-ptm.json)
+[15:08:27] INFO    Process-chain provenance: F03/RTI-18/ptm (F03RTI18-ptm.json)
+[15:08:28] INFO    RTI provenance: F04/RTI-22/ptm (F04RTI22-ptm.json)
+[15:08:28] INFO    Process-chain provenance: F04/RTI-22/ptm (F04RTI22-ptm.json)
+[15:08:29] INFO    RTI provenance: F04/RTI-23/ptm (F04RTI23-ptm.json)
+[15:08:29] INFO    Process-chain provenance: F04/RTI-23/ptm (F04RTI23-ptm.json)
+[15:08:30] INFO    RTI provenance: F04/RTI-21/ptm (F04RTI21-ptm.json)
+[15:08:30] INFO    Process-chain provenance: F04/RTI-21/ptm (F04RTI21-ptm.json)
+[15:08:31] INFO    RTI provenance: F04/RTI-20/ptm (F04RTI20-ptm.json)
+[15:08:31] INFO    Process-chain provenance: F04/RTI-20/ptm (F04RTI20-ptm.json)
+[15:08:32] INFO    RTI provenance: F05/RTI-24/ptm (F05RTI24-ptm.json)
+[15:08:32] INFO    Process-chain provenance: F05/RTI-24/ptm (F05RTI24-ptm.json)
+[15:08:33] INFO    RTI provenance: F02/RTI-12/ptm (F02RTI12-ptm.json)
+[15:08:33] INFO    Process-chain provenance: F02/RTI-12/ptm (F02RTI12-ptm.json)
+[15:08:34] INFO    RTI provenance: F07/RTI-28/ptm (F07RTI28-ptm.json)
+[15:08:34] INFO    Process-chain provenance: F07/RTI-28/ptm (F07RTI28-ptm.json)
+[15:08:35] INFO    RTI provenance: F09/RTI-34/ptm (F09RTI34-ptm.json)
+[15:08:35] INFO    Process-chain provenance: F09/RTI-34/ptm (F09RTI34-ptm.json)
+[15:08:36] INFO    RTI provenance: F09/RTI-35/ptm (F09RTI35-ptm.json)
+[15:08:36] INFO    Process-chain provenance: F09/RTI-35/ptm (F09RTI35-ptm.json)
+[15:08:37] INFO    RTI provenance: F08/RTI-33/ptm (F08RTI33-ptm.json)
+[15:08:37] INFO    Process-chain provenance: F08/RTI-33/ptm (F08RTI33-ptm.json)
+[15:08:37] INFO    RTI provenance: F01/RTI-08/ptm (F01RTI08-ptm.json)
+[15:08:38] INFO    Process-chain provenance: F01/RTI-08/ptm (F01RTI08-ptm.json)
+[15:08:38] INFO    RTI provenance: F01/RTI-09/ptm (F01RTI09-ptm.json)
+[15:08:39] INFO    Process-chain provenance: F01/RTI-09/ptm (F01RTI09-ptm.json)
+[15:08:39] INFO    RTI provenance: F01/RTI-07/ptm (F01RTI07-ptm.json)
+[15:08:40] INFO    Process-chain provenance: F01/RTI-07/ptm (F01RTI07-ptm.json)
+[15:08:40] INFO    RTI provenance: F01/RTI-05/ptm (F01RTI05-ptm.json)
+[15:08:40] INFO    Process-chain provenance: F01/RTI-05/ptm (F01RTI05-ptm.json)
+[15:08:41] INFO    RTI provenance: F01/RTI-03/ptm (F01RTI03-ptm.json)
+[15:08:41] INFO    Process-chain provenance: F01/RTI-03/ptm (F01RTI03-ptm.json)
+[15:08:42] INFO    RTI provenance: F01/RTI-10/ptm (F01RTI10-ptm.json)
+[15:08:43] INFO    Process-chain provenance: F01/RTI-10/ptm (F01RTI10-ptm.json)
+[15:08:43] INFO    RTI provenance: F06/RTI-26/ptm (F06RTI26-ptm.json)
+[15:08:43] INFO    Process-chain provenance: F06/RTI-26/ptm (F06RTI26-ptm.json)
+[15:08:43] INFO    === Merge ===
+[15:08:45] INFO    Assessment: 40 interpretation(s), 16 survey(s) without photos
+[15:08:45] INFO    === Reasoning ===
+[15:09:10] INFO    Reasoning: 81395 -> 193323 triples in the working (KG+ontology) graph
+[15:09:15] INFO    === Build complete: 151200 triples → /Volumes/Seagate Basic/40-data/data-rupemagna/rupemagna-out/3DARCHEO/03-outputs/knowledge-graph/2026-12-21_15-07-55_Rupe_Magna/rupe-magna-knowledge-graph.ttl ===

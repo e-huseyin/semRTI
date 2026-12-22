@@ -14,6 +14,7 @@
 # ║   2 · PART 1 — project-wide resources                                  ║
 # ║   3 · PART 2 — figures & dataset series (F01–F11)                      ║
 # ║   4 · RTI acquisition method                                           ║
+# ║   5 · Assessment types (temporary, until the profile has them)         ║
 # ╚════════════════════════════════════════════════════════════════════════╝
 #
 # ABox/data only — TBox lives in rupemagna-rti-1_5.ttl (self-contained profile,
@@ -50,6 +51,7 @@
 @prefix roapit:  <https://w3id.org/italia/onto/RO/> .
 @prefix tiapit:  <https://w3id.org/italia/onto/TI/> .
 @prefix cis:     <http://dati.beniculturali.it/cis/#> .
+@prefix crm:     <http://www.cidoc-crm.org/cidoc-crm/> .
 
 # --- Single namespace: all former rm- / rm-* resource families gathered
 #     under rpm-rti (fragments), matching the ontology's own consolidation.
@@ -464,3 +466,87 @@ rpm-rti:method-rti
     a owl:NamedIndividual, chs:Method, rpm-rti:RTIMethod, acore:Method ;
     rdfs:label "Reflectance Transformation Imaging (RTI)"@en ;
     dct:description "Photographic RTI acquisition using a custom-built portable hemispherical dome (460 mm diameter, 48 LEDs, 6 tiers). Each session captures 48 sequential exposures under individually activated LEDs for Polynomial Texture Mapping (PTM) and Hemispherical Harmonics (HSH) model generation."@en .
+
+
+# ════════════════════════════════════════════════════════════════════════
+# 5 · ASSESSMENT VOCABULARY  (temporary — P5, 2026-12-21)
+# ════════════════════════════════════════════════════════════════════════
+#   Types (crm:E55_Type) used by construct-assessment.sparql that the
+#   application profile (rti_survey-ap, iter11 = v1.7) does not declare yet.
+#   They belong in the profile: once it declares them (iter12), delete this
+#   section, as the NOTE above asks. The value of each session (focus mode,
+#   quality tier) comes from dataset-config.csv; only the meaning of each
+#   value lives here.
+#   Each group is an E55 "facet"; its values point to it with
+#   crm:P127_has_broader_term, so a query can tell a focus mode from a
+#   quality tier even when they sit on the same node.
+#   Categories are E55 types (crm:P2_has_type); quantities such as ISO or
+#   focal length stay a-dd:Measurement (⊑ crm:E54_Dimension).
+
+# --- Focus mode: a type of the survey's chs:EquipmentConfiguration ---
+rpm-rti:focus-mode
+    a owl:NamedIndividual, crm:E55_Type ;
+    rdfs:label "focus mode"@en ;
+    rdfs:comment "How the camera was focused during the acquisition. A setting of the equipment configuration, given as one of the narrower types below."@en .
+
+rpm-rti:focus-mode-mf
+    a owl:NamedIndividual, crm:E55_Type ;
+    rdfs:label "MF — manual focus"@en ;
+    rdfs:comment "Focus set by hand and kept fixed for the whole sequence."@en ;
+    crm:P127_has_broader_term rpm-rti:focus-mode .
+
+rpm-rti:focus-mode-af-s
+    a owl:NamedIndividual, crm:E55_Type ;
+    rdfs:label "AF-S — single autofocus"@en ;
+    rdfs:comment "Autofocus that locks the focus when the shutter button is half-pressed, frame by frame."@en ;
+    crm:P127_has_broader_term rpm-rti:focus-mode .
+
+rpm-rti:focus-mode-af-c
+    a owl:NamedIndividual, crm:E55_Type ;
+    rdfs:label "AF-C — continuous autofocus"@en ;
+    rdfs:comment "Autofocus that keeps adjusting the focus while the shutter button is half-pressed."@en ;
+    crm:P127_has_broader_term rpm-rti:focus-mode .
+
+# --- Interpretation type: what kind of chs:Interpretation it is ---
+#     (the quality assessment of an acquisition; an archaeological reading of
+#     a figure, P14, will get its own type under the same group)
+rpm-rti:interpretation-type
+    a owl:NamedIndividual, crm:E55_Type ;
+    rdfs:label "interpretation type"@en ;
+    rdfs:comment "Kind of chs:Interpretation, given as one of the narrower types below."@en .
+
+rpm-rti:quality-assessment
+    a owl:NamedIndividual, crm:E55_Type ;
+    rdfs:label "quality assessment"@en ;
+    rdfs:comment "The analyst's judgement of how well an RTI acquisition and its processing turned out, based on its frames; it supports a claim about the quality tier. Not an interpretation of what the figure shows."@en ;
+    crm:P127_has_broader_term rpm-rti:interpretation-type .
+
+# --- Quality tier: the type of the chs:Claim a quality assessment supports ---
+rpm-rti:quality-tier
+    a owl:NamedIndividual, crm:E55_Type ;
+    rdfs:label "quality tier"@en ;
+    rdfs:comment "Quality level of an RTI acquisition in the analyst's judgement, given as one of the narrower types below."@en .
+
+rpm-rti:tier-gold
+    a owl:NamedIndividual, crm:E55_Type ;
+    rdfs:label "Gold"@en ;
+    rdfs:comment "Best acquisition of the figure in the analyst's judgement: processed from the RAW files into a PTM model and used for the analysis."@en ;
+    crm:P127_has_broader_term rpm-rti:quality-tier .
+
+rpm-rti:tier-silver
+    a owl:NamedIndividual, crm:E55_Type ;
+    rdfs:label "Silver"@en ;
+    rdfs:comment "Good acquisition in the analyst's judgement, processed into a PTM model from the JPEG files, or from the RAW files when a Gold acquisition of the same figure is preferred. It may be used for the analysis, in particular when the figure has no Gold acquisition."@en ;
+    crm:P127_has_broader_term rpm-rti:quality-tier .
+
+rpm-rti:tier-usable
+    a owl:NamedIndividual, crm:E55_Type ;
+    rdfs:label "Usable"@en ;
+    rdfs:comment "Technically sound acquisition, processed into a PTM model but not used for the analysis; kept as a backup."@en ;
+    crm:P127_has_broader_term rpm-rti:quality-tier .
+
+rpm-rti:tier-rejected
+    a owl:NamedIndividual, crm:E55_Type ;
+    rdfs:label "Rejected"@en ;
+    rdfs:comment "Acquisition with defects that prevent a reliable RTI (for example an out-of-focus calibration sphere, ambient light in the dome or a resolution that varies between frames); neither processed nor published."@en ;
+    crm:P127_has_broader_term rpm-rti:quality-tier .

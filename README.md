@@ -205,7 +205,10 @@ ignored. Fill this in **before** running the menu.
    `dataset-config.csv` (figure, sector, acquisition dates and, when filled, publication data
    of each session) and builds the survey, equipment configuration, dataset and distribution
    triples; `construct-photos.sparql` builds one observation per frame with its JPEG and RAF
-   photos and their measurements.
+   photos and their measurements; `construct-assessment.sparql` reads the assessment columns
+   of `dataset-config.csv` and adds, for every session, the focus mode (a type of the equipment
+   configuration) and the analyst's quality assessment — and, for sessions without photos (e.g. rejected acquisitions), the
+   survey itself with the exposure values written in the CSV.
 3. **RTI provenance** — for each session, `construct-rti.sparql` maps `info.json` +
    `*-ptm.json` into the RTI distribution and its processing parameters, and
    `construct-provenance.sparql` adds the processing chain: RAW development in Darktable →
@@ -237,6 +240,7 @@ it lives in `rupemagna-rti-ontology.ttl` (see below).
 | **Static base** | `shared.ttl` + `enrich-metadata.json` | Project, site (with geometry and Wikidata link), agent and roles, equipment (camera, RTI dome), software (Darktable, RelightLab), the RTI method, the 11 figures and their dataset series. |
 | **Dataset triples** | `construct-dataset.sparql` + `dataset-config.csv` | Per session: survey and its time span, agent roles, equipment configuration (ISO, aperture, shutter speed, focal length), observation collection, dataset, and the JPEG, RAF and download distributions. |
 | **Photo triples** | `construct-photos.sparql` | Per frame: an observation, its JPEG and RAF `PhotographicDocumentation`, with file-size / width / height measurements. |
+| **Assessment triples** | `construct-assessment.sparql` + `dataset-config.csv` | Per session (all 40): the focus mode as a type of the equipment configuration, the analyst's `chs:Interpretation` (a quality assessment, with the note) and the `chs:Claim` with its quality tier. For sessions without photos: also the survey, its time span, photographer and equipment configuration, with ISO, aperture, shutter speed and focal length from the CSV. |
 | **RTI provenance** | `construct-rti.sparql` + `construct-provenance.sparql` | Per session: the RTI distribution with its processing parameters, and the chain RAW development → developed image set → RTI fitting → RTI model. |
 
 ### Identifiers
@@ -260,7 +264,17 @@ rpm-rti:project-rupe-magna                     chs:CulturalHeritageProject
          ├─ chs:usesEquipmentConfiguration
          │    econf-{session}                   chs:EquipmentConfiguration
          │      ├─ chs:usesEquipment ► equip-fujifilm-xs20 , equip-rti-dome
-         │      └─ a-dd:hasMeasurement ► ISO · aperture · shutter speed · focal length
+         │      ├─ a-dd:hasMeasurement ► ISO · aperture · shutter speed · focal length   (E54 quantities)
+         │      └─ crm:P2_has_type ► focus-mode-mf | -af-s | -af-c                      (E55 category)
+         ├─ chs:hasInterpretation
+         │    interp-{session}-quality          chs:Interpretation  (the analyst's assessment)
+         │      ├─ crm:P2_has_type ► quality-assessment
+         │      ├─ chs:basedOn ► ocoll-{session}          (only when the session has photos)
+         │      ├─ core:hasAgentRole ► role-{session}-analyst
+         │      ├─ dct:description "assessment note"@en
+         │      └─ chs:supports
+         │           claim-{session}-quality-tier  chs:Claim
+         │             └─ crm:P2_has_type ► tier-gold | tier-silver | tier-usable | tier-rejected
          └─ chs:hasObservationCollection
               ocoll-{session}                   chs:ObservationCollection
                 └─ chs:hasMember  (one per captured frame)
@@ -271,6 +285,16 @@ rpm-rti:project-rupe-magna                     chs:CulturalHeritageProject
 photo-{session}-{frame}-jpg                     a-cd:PhotographicDocumentation  (part of dist-{session}-jpg)
   └─ a-dd:hasMeasurementCollection ► file size · width · height
 ```
+
+A session **without photos** (the 16 rejected acquisitions) has the survey, its equipment
+configuration with its four measurements and focus mode, and its assessment, but no observation collection:
+there are no frames to collect. Every link of the assessment is written in both directions
+(`hasInterpretation`/`isInterpretationOf`, `basedOn`/`isBasisFor`, `supports`/`isSupportedBy`).
+Quantities (ISO, aperture, shutter speed, focal length) are `a-dd:Measurement`s, i.e.
+`crm:E54_Dimension`s with a value and a unit; categories (focus mode, interpretation type,
+quality tier) are `crm:E55_Type`s, each grouped under its facet (`focus-mode`,
+`interpretation-type`, `quality-tier`) with `crm:P127_has_broader_term`. Their meaning is described
+in `shared.ttl` (section 5) until the application profile declares them.
 
 ### Processing chain
 
@@ -325,7 +349,7 @@ alignment bridge above and 12 project classes (`rpm-rti:RTISurvey`, `RockArtFigu
 `RTIModel`, `RTIMethod`, `Technique`, `PhotographerRole`, `AnalystRole`). Its domains and ranges
 document the profile; cardinality, fixed-value and datatype constraints are not in the ontology
 but in the SHACL shapes of each ontology iteration
-([rupe-magna-rti-ontology](https://codeberg.org/infinity-project/rupe-magna-rti-ontology)).
+([rti_survey-ap](https://codeberg.org/infinity-project/rti_survey-ap)).
 semRTI uses the ontology only for the optional reasoning step.
 
 ### Figures (F01–F11)
@@ -351,9 +375,9 @@ semRTI uses the ontology only for the optional reasoning step.
 | Prefix | Ontology | Used for |
 |---|---|---|
 | `rpm-rti:` | Rupe Magna RTI application profile | all project resources and the 12 project classes |
-| `chs:` | CulturalHeritageSurvey ODP | project, survey, equipment configuration, observation, result |
+| `chs:` | CulturalHeritageSurvey ODP | project, survey, equipment configuration, observation, result, interpretation, claim |
 | `arco:` · `a-cd:` · `a-dd:` · `core:` | ArCo (+ context / denotative description, core) | archaeological property, survey target, photographic documentation, measurements, agent roles |
-| `crm:` · `crmdig:` · `crmsci:` | CIDOC CRM, CRMdig, CRMsci | activities, digitisation, data objects, software, observations |
+| `crm:` · `crmdig:` · `crmsci:` | CIDOC CRM, CRMdig, CRMsci | activities, digitisation, data objects, software, observations; focus modes, interpretation types and quality tiers (`crm:E55_Type`) |
 | `dcat:` · `dct:` | DCAT, Dublin Core Terms | datasets, series, distributions; creator, licence, format, dates |
 | `prov:` | PROV-O | `wasGeneratedBy` (output → survey) |
 | `foaf:` · `schema:` | FOAF, Schema.org | person, equipment and software attributes, item count, size |
@@ -369,9 +393,9 @@ semRTI uses the ontology only for the optional reasoning step.
 |---|---|
 | `semRTI.py` | The pipeline — interactive menu + KG Builder. |
 | `enrich-metadata.json` | Single source of project/author metadata. |
-| `shared.ttl` | Static ABox base (shared resources + figures). |
-| `dataset-config.csv` | One row per session (40): figure, sector, figure name, acquisition dates and the optional publication columns (`issued`, `landingPage`, `isReferencedBy`, `downloadURL`, `downloadMediaType`). |
-| `construct-dataset.sparql` · `construct-photos.sparql` · `construct-rti.sparql` · `construct-provenance.sparql` | SPARQL Anything CONSTRUCT templates (dataset · photo · RTI distribution · processing chain). |
+| `shared.ttl` | Static ABox base (shared resources + figures), and the focus-mode, interpretation-type and quality-tier types until the profile declares them. |
+| `dataset-config.csv` | One row per session (40): figure, sector, figure name, acquisition dates; the optional publication columns (`issued`, `landingPage`, `isReferencedBy`, `downloadURL`, `downloadMediaType`); the assessment columns (`focusMode`, `qualityTier`, `assessmentNote`); and, only for sessions without photos, the exposure columns (`iso`, `fNumber`, `exposureTime` as e.g. `1/20`, `focalLength` in mm). |
+| `construct-dataset.sparql` · `construct-photos.sparql` · `construct-assessment.sparql` · `construct-rti.sparql` · `construct-provenance.sparql` | SPARQL Anything CONSTRUCT templates (dataset · photo · assessment · RTI distribution · processing chain). |
 | `rupemagna-rti-ontology.ttl` · `catalog-v001.xml` | Application-profile ontology (used by the optional reasoning step) and its catalog. |
 | `rdf-plugin/` | C++ RelightLab plugin (`rdfexport.*`, `metadataframe.*`) — emits the provenance JSON. |
 | `semRTI-interface.png` | Screenshot of the menu, shown at the top of this README. |
@@ -382,7 +406,8 @@ semRTI uses the ontology only for the optional reasoning step.
 ## Data availability
 
 The survey scope in `dataset-config.csv` and `shared.ttl` is the full campaign: **40 sessions,
-11 figures**. **24 sessions** were selected and published on Zenodo,
+11 figures**, and the knowledge graph has all 40 surveys with their assessment. **24 sessions**
+were selected and published on Zenodo,
 [10.5281/zenodo.21300390](https://doi.org/10.5281/zenodo.21300390), one zip per session
 (JPEG, RAW where available, and the RTI model).
 
